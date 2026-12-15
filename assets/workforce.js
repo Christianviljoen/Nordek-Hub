@@ -70,6 +70,21 @@ function workforceFactory(base){
  function setMYOBQuote(s,qid,v){const q=find(s.quotes,qid);const reference=str(v.reference,100,true);req(!s.quotes.some(x=>x.id!==qid&&x.myobQuote?.toLowerCase()===reference.toLowerCase()),"MYOB quote reference already linked.");req(!q.myobQuote||q.myobQuote===reference,"Existing MYOB quote reference cannot be overwritten.");return replace(s,"quotes",q.id,{...q,myobQuote:reference})}
  function billing(s,i){const inv=find(s.invoices,i),j=find(s.jobs,inv.jobId),q=find(s.quotes,j.quoteId),v=base.customerView(q);return {reference:inv.id,quote:q.id,job:j.id,customer:v.customer,customerReference:v.reference,myobQuote:q.myobQuote||"",description:v.description,lines:v.presentation==="Lump sum"?[{description:v.lines.map(l=>[l.description,l.measurement,...l.scope].join("\n")).join("\n\n"),amount:inv.subtotal}]:v.lines.map(l=>({description:[l.description,l.measurement,...l.scope].join("\n"),amount:l.amount})),subtotal:inv.subtotal,gst:inv.gst,total:inv.total}}
  function recordMYOB(s,i,v){const inv=find(s.invoices,i),reference=str(v.reference,100,true);req(!inv.myob,"MYOB reference already recorded.");req(!s.invoices.some(x=>x.myob?.reference.toLowerCase()===reference.toLowerCase()),"MYOB invoice reference already linked.");return replace(s,"invoices",i,{...inv,myob:{reference,on:day(v.on),note:str(v.note??"",300)}})}
+
+ function csv(rows){
+  return rows.map(row=>row.map(v=>{
+   let t=String(v??"");if(/^[\s]*[=+\-@]/.test(t)||/^[\t\r\n]/.test(t))t="'"+t;
+   return '"'+t.replace(/"/g,'""')+'"';
+  }).join(",")).join("\r\n");
+ }
+ function period(s,v){
+  const from=day(v.from),to=day(v.to);req(from<=to,"Report end precedes start.");
+  const include=d=>d>=from&&d<=to;
+  if(v.kind==="Trips")return csv([["Vehicle","Date","Start km","End km","Distance km","Classification","Purpose","Job"],...s.trips.filter(t=>include(t.on)).map(t=>[fleet(s,t.assetId).code,t.on,t.start,t.end,t.end-t.start,t.purposeType,t.purpose,t.jobId||""])]);
+  if(v.kind==="Fuel")return csv([["Vehicle","Date","Odometer km","Litres","Paid incl GST AUD","Receipt"],...s.fuel.filter(f=>include(f.on)).map(f=>[fleet(s,f.assetId).code,f.on,f.odometer,(f.litres/100).toFixed(2),(f.total/100).toFixed(2),f.reference])]);
+  if(v.kind==="Attendance")return csv([["Employee","Clock in UTC","Clock out UTC","Break timestamps UTC","Exact net minutes","Review status","Reviewer"],...s.shifts.filter(x=>include(x.in.slice(0,10))).map(x=>[x.name,x.in,x.out||"",x.breaks.map(b=>b.start+" / "+(b.end||"")).join("; "),shiftMinutes(x)??"",x.review?"Reviewed":x.out?"Unreviewed":"Open",x.review?.reviewer||""])]);
+  throw Error("Invalid report kind.");
+ }
  function upgrade(old){
   const v=base.validate(old);let s={...v,version:4,unavailability:[],shifts:[],trips:[],fuel:[],assetAssignments:[],projects:[],documents:[],compliance:[],settings:{company:"NORDEK INDUSTRIES",branch:"Adelaide",product:"Not selected",companyFile:"",account:"",taxCode:""}};
   s=project(s,{customerId:s.customers[0].id,name:"Example workshop upgrade",status:"Planning",description:"Fictional example: site inspection, quotation, installation and handover."});
@@ -101,7 +116,7 @@ function workforceFactory(base){
   const refs=new Set();for(const i of s.invoices)if(i.myob){const ref=str(i.myob.reference,100,true).toLowerCase();req(!refs.has(ref),"Duplicate MYOB reference.");refs.add(ref);day(i.myob.on)}
   saveSettings(s,s.settings);return s;
  }
- return {...base,initial:()=>upgrade(base.initial()),migrate:v=>upgrade(base.migrate(v)),upgrade,upgradeV2:v=>upgrade(base.upgrade(v)),validate,schedule,block,removeBlock,shiftEvent,shiftMinutes,reviewShift,trip,fuel,saveAsset,project,linkProject,revise,doc,compliance,saveSettings,billing,recordMYOB,setMYOBQuote,linkTypes};
+ return {...base,initial:()=>upgrade(base.initial()),migrate:v=>upgrade(base.migrate(v)),upgrade,upgradeV2:v=>upgrade(base.upgrade(v)),validate,schedule,block,removeBlock,shiftEvent,shiftMinutes,reviewShift,trip,fuel,saveAsset,project,linkProject,revise,doc,compliance,saveSettings,billing,recordMYOB,setMYOBQuote,period,linkTypes};
 }
 const NordekWorkforce=workforceFactory(typeof module!=="undefined"&&module.exports?require("./catalogue.js"):NordekCatalogue);
 if(typeof module!=="undefined")module.exports=NordekWorkforce;
