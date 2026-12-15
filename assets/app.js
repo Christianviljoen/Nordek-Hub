@@ -173,28 +173,34 @@
   if(q.sentOn)box.append(node("p","Marked sent: "+q.sentOn));
   if(q.approval)box.append(node("p","Customer approval: "+q.approval.on+" · "+q.approval.reference));
   if(q.decline)box.append(node("p","Declined: "+q.decline.on+" · "+q.decline.reason));
+  if(q.superseded)box.append(node("p","Superseded: "+q.superseded.on+" · "+q.superseded.reason+" · Replacement "+q.superseded.replacementId));
+  if(q.revisesQuoteId)box.append(node("p","Revision of "+q.revisesQuoteId));
   const j=state.jobs.find(j=>j.quoteId===q.id);if(j)box.append(link("Work order "+j.id,"hub2"));
   return box;
  }
  function quoteAction(root,q,mode){
   if(mode==="view")return editor(root,"Quotation detail",close=>append(node("div"),quoteDetail(q),button("Close",close,"close")));
   if(mode==="edit")return editor(root,"Quotation editor",close=>quoteForm(q,close));
-  const labels={send:"Record external sending",approve:"Record customer go-ahead",decline:"Record customer decline"};
+  const labels={send:"Record external sending",approve:"Record customer go-ahead",decline:"Record customer decline",revise:"Create quotation revision"};
   editor(root,labels[mode],close=>{
    const box=node("div");
    box.append(node("p",q.id+" · "+q.customerSnapshot.name+" · "+money(q.total)));
    const defs=[{name:"on",label:mode==="send"?"Date sent":"Customer decision date",type:"date",value:today(),required:true}];
-   if(mode!=="send")defs.push({name:"reference",label:mode==="approve"?"Approval evidence / PO / email reference":"Reason for decline",type:"textarea",required:true,maxLength:200,wide:true});
-   const note=mode==="approve"?"Confirm the customer has actually authorised this work. Saving creates exactly one work order awaiting scheduling.":mode==="send"?"This records sending only; NORDEK does not send an email.":"Declining does not create a work order.";
-   box.append(node("p",note),form("",defs,v=>write(s=>mode==="send"?api.send(s,q.id,v.on):mode==="approve"?api.approve(s,q.id,v.on,v.reference):api.decline(s,q.id,v.on,v.reference),mode==="approve"?"Customer approval recorded. Work order created, awaiting scheduling.":mode==="send"?"Quotation marked sent.":"Quotation declined."),{cancel:close,submit:labels[mode],asset:"check"}).element);return box;
+   if(mode!=="send")defs.push({name:"reference",label:mode==="approve"?"Approval evidence / PO / email reference":mode==="revise"?"Reason for revision":"Reason for decline",type:"textarea",required:true,maxLength:200,wide:true});
+   const note=mode==="approve"?"Confirm the customer has actually authorised this work. Saving creates exactly one work order awaiting scheduling.":mode==="send"?"This records sending only; NORDEK does not send an email.":mode==="revise"?"The sent quotation will be superseded and a new editable draft created. Neither creates a work order until the revised quote is sent and approved.":"Declining does not create a work order.";
+   box.append(node("p",note),form("",defs,v=>write(s=>mode==="send"?api.send(s,q.id,v.on):mode==="approve"?api.approve(s,q.id,v.on,v.reference):mode==="revise"?api.revise(s,q.id,v.on,v.reference):api.decline(s,q.id,v.on,v.reference),mode==="approve"?"Customer approval recorded. Work order created, awaiting scheduling.":mode==="send"?"Quotation marked sent.":mode==="revise"?"Revision draft created; original quote superseded.":"Quotation declined."),{cancel:close,submit:labels[mode],asset:"check"}).element);return box;
   });
  }
  function quotes(){
   for(const id of ["hub1","field1"]){const r=section(id);r.append(panel("Quotations",button("New quotation",()=>editor(r,"Quotation editor",close=>quoteForm(null,close)),"add","button-primary")));
-   r.append(table("Quotation register",["Quote","Customer","Scope","Date","Status","Total inc GST","Actions"],newest(state.quotes).map(q=>row([q.id,q.customerSnapshot.name,q.description,q.issued||"Unknown",q.status,money(q.total),actionGroup(button("View",()=>quoteAction(r,q,"view"),"info"),q.status==="Draft"?button("Edit",()=>quoteAction(r,q,"edit"),"edit"):null,q.status==="Draft"?button("Mark sent",()=>quoteAction(r,q,"send"),"check"):null,q.status==="Sent"?button("Customer approval",()=>quoteAction(r,q,"approve"),"check"):null,q.status==="Sent"?button("Decline",()=>quoteAction(r,q,"decline"),"close"):null)]))));}
+   r.append(table("Quotation register",["Quote","Customer","Scope","Date","Status","Total inc GST","Actions"],newest(state.quotes).map(q=>row([q.id,q.customerSnapshot.name,q.description,q.issued||"Unknown",q.status,money(q.total),actionGroup(button("View",()=>quoteAction(r,q,"view"),"info"),q.status==="Draft"?button("Edit",()=>quoteAction(r,q,"edit"),"edit"):null,q.status==="Draft"?button("Mark sent",()=>quoteAction(r,q,"send"),"check"):null,q.status==="Sent"?button("Customer approval",()=>quoteAction(r,q,"approve"),"check"):null,q.status==="Sent"?button("Decline",()=>quoteAction(r,q,"decline"),"close"):null,q.status==="Sent"?button("Revise",()=>quoteAction(r,q,"revise"),"edit"):null)]))));}
  }
  function jobDetail(j){
   const q=quoteFor(j),box=node("div");append(box,node("h3",j.id+" · "+q.description),node("p",j.status+" · Quote "+q.id),node("p","Customer: "+q.customerSnapshot.name+" · "+(q.customerSnapshot.contact||"Contact not set")+" · "+(q.customerSnapshot.phone||"No phone")),node("p","Site: "+(q.siteAddress||q.customerSnapshot.siteAddress||"Not set")),node("p","Approval: "+(q.approval?q.approval.on+" · "+q.approval.reference:"Legacy record; evidence unavailable")),node("p","Scheduled: "+(j.scheduledDate||"Not scheduled")+" · Technician: "+(j.technician||"Unassigned")),node("p","Instructions: "+(j.instructions||"Not set")));
+  if(j.startedAt)box.append(node("p","Started: "+j.startedAt));
+  if(j.completion)box.append(node("p","Completed "+j.completion.on+" · "+j.completion.summary));
+  if(j.signOff)box.append(node("p","External acknowledgement "+j.signOff.on+" · "+j.signOff.name+" · "+j.signOff.reference+" · "+j.signOff.notes));
+  else if(j.status==="Completed")box.append(node("p","External customer acknowledgement not recorded."));
   box.append(table("Approved quote scope",["Type","Description","Quantity"],q.lines.map(l=>row([l.type,l.description,units(l.quantity)]))));
   box.append(table("Job notes",["Date","Note"],newest(j.notes).map(n=>row([n.at,n.text]))),table("Labour entries",["Date","Hours","Work performed"],newest(j.timeEntries).map(t=>row([t.on,units(t.hours),t.detail]))),movementTable(state.movements.filter(m=>m.jobId===j.id)));
   return box;
@@ -203,8 +209,9 @@
  function jobTable(root,title,list,mode){
   return table(title,["Work order","Quote","Customer","Scope","Date","Technician","Status","Actions"],list.map(j=>{const q=quoteFor(j),billed=state.invoices.some(i=>i.jobId===j.id),actions=[button("Open",()=>editor(root,"Work order detail",close=>append(node("div"),jobDetail(j),button("Close",close,"close"))),"info")];
    if(["Awaiting scheduling","Scheduled"].includes(j.status)&&mode!=="field")actions.push(button(j.status==="Scheduled"?"Reschedule":"Schedule",()=>editor(root,"Scheduling",close=>scheduleForm(j,close)),"edit"));
-   if(j.status==="Scheduled")actions.push(button("Start",()=>write(s=>api.advance(s,j.id),"Job started."),"start"));
-   if(j.status==="In progress")actions.push(link("Log hours","field5"),link("Use parts","field2"),link("Notes","field7"),button("Complete",()=>editor(root,"Complete job",close=>append(node("div"),node("p","Confirm all fictional work, time and parts have been recorded for "+j.id+". Completion makes job entries read-only."),button("Confirm completion",()=>write(s=>api.advance(s,j.id),"Work order completed."),"check"),button("Cancel",close,"close"))),"check"));
+   if(j.status==="Scheduled")actions.push(button("Start",()=>write(s=>api.advance(s,j.id,now()),"Job started."),"start"));
+   if(j.status==="In progress")actions.push(link("Log hours","field5"),link("Use parts","field2"),link("Notes","field7"),button("Complete",()=>editor(root,"Complete job",close=>append(node("div"),node("p","Confirm all fictional work, time and parts have been recorded for "+j.id+". Completion makes job entries read-only."),form("",[{name:"on",label:"Completion date",type:"date",value:today(),required:true},{name:"summary",label:"Work completed / outstanding items",type:"textarea",required:true,maxLength:1000,wide:true}],v=>write(s=>api.complete(s,j.id,v.on,v.summary),"Work order completed."),{cancel:close,submit:"Confirm completion",asset:"check"}).element)),"check"));
+   if(j.status==="Completed"&&!j.signOff)actions.push(link("Customer acknowledgement","field8"));
    if(j.status==="Completed"&&!billed)actions.push(button("Create invoice draft",()=>write(s=>api.invoice(s,j.id),"Invoice draft created at approved quote value."),"add"));
    return row([j.id,q.id,q.customerSnapshot.name,q.description,j.scheduledDate||"Not scheduled",j.technician||"Unassigned",j.status,actionGroup(...actions)]);}));
  }
@@ -217,6 +224,7 @@
    r.append(jobTable(r,title,list,mode));
   }
   const notes=section("field7");notes.append(panel("Add a job note",form("",[{name:"jobId",label:"Work order",type:"select",required:true,options:jobOptions(j=>j.status!=="Completed")},{name:"text",label:"Note",type:"textarea",wide:true,required:true,maxLength:1000}],v=>write(s=>api.note(s,v.jobId,v.text,now()),"Job note saved."),{submit:"Save note"}).element),table("All job notes",["Work order","Timestamp","Note"],newest(state.jobs.flatMap(j=>j.notes.map(n=>row([j.id,n.at,n.text]))))));
+  const sign=section("field8");sign.append(panel("Record external customer acknowledgement",node("p","This is a record of an acknowledgement obtained outside NORDEK, not a digital signature, legal certificate or automated customer approval."),form("",[{name:"jobId",label:"Completed work order",type:"select",required:true,options:jobOptions(j=>j.status==="Completed"&&!j.signOff)},{name:"on",label:"Acknowledgement date",type:"date",required:true,value:today()},{name:"name",label:"Customer representative",required:true,maxLength:120},{name:"reference",label:"External acknowledgement / email reference",required:true,maxLength:200,wide:true},{name:"notes",label:"Comments",type:"textarea",wide:true,maxLength:1000}],v=>write(s=>api.signOff(s,v.jobId,v.on,v.name,v.reference,v.notes),"External customer acknowledgement recorded."),{submit:"Record acknowledgement"}).element),table("Completed job acknowledgements",["Work order","Customer","Date","Representative","Reference"],newest(state.jobs.filter(j=>j.status==="Completed")).map(j=>row([j.id,quoteFor(j).customerSnapshot.name,j.signOff?.on||"Not recorded",j.signOff?.name||"—",j.signOff?.reference||"—"]))));
   const timeRows=()=>newest(state.jobs.flatMap(j=>j.timeEntries.map(t=>row([j.id,j.technician||"Unassigned",t.on,units(t.hours),t.detail]))));
   for(const id of ["hub9","field5"]){const r=section(id);r.append(panel("Record labour",form("",[{name:"jobId",label:"In-progress work order",type:"select",required:true,options:jobOptions(j=>j.status==="In progress")},{name:"on",label:"Work date",type:"date",required:true,value:today()},{name:"hours",label:"Hours",type:"number",required:true,min:"0.01",max:"24"},{name:"detail",label:"Work performed",type:"textarea",wide:true,required:true,maxLength:300}],v=>write(s=>api.time(s,v.jobId,v.on,v.hours,v.detail),"Labour entry saved."),{submit:"Save hours"}).element),table("Labour register",["Work order","Assigned technician","Date","Hours","Details"],timeRows()));}
  }
@@ -225,7 +233,7 @@
  }
  function metrics(title,values){const grid=node("div",null,"summary-grid");for(const [label,value] of values)grid.append(append(node("div",null,"summary-card"),node("span",label),node("strong",value,"summary-value")));return panel(title,grid);}
  function executive(){
-  const statuses=["Draft","Sent","Accepted","Declined"];
+  const statuses=["Draft","Sent","Accepted","Declined","Superseded"];
   const counts=statuses.map(status=>{const qs=state.quotes.filter(q=>q.status===status);return [status,qs.length,money(qs.reduce((n,q)=>n+q.total,0))];});
   const accepted=state.quotes.filter(q=>q.status==="Accepted").reduce((n,q)=>n+q.subtotal,0),drafts=state.invoices.reduce((n,i)=>n+i.subtotal,0),open=state.jobs.filter(j=>j.status!=="Completed").length;
   for(const id of ["executive0","executive1","executive2"]){const r=section(id);r.append(metrics("Quoted and draft values (ex GST)",[["Accepted quotation value",money(accepted)],["Invoice draft value",money(drafts)],["Recognised revenue","Not available"],["Actual profit","Not available"]]),panel("Financial limitations",node("p","No accounting ledger, payments or recognised revenue. These values are not revenue or profit.")));}

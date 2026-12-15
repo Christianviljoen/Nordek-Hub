@@ -16,17 +16,18 @@ function tests(ops,legacy){
  s=ops.send(s,"Q-001",day);eq(s.quotes[0].status,"Sent");eq(s.jobs.length,0);
  reject(()=>ops.saveQuote(s,q,"Q-001"));reject(()=>ops.approve(s,"Q-001",day,""));reject(()=>ops.approve(s,"Q-001","2027-02-01","email"));
  s=ops.approve(s,"Q-001",day,"Email approval TEST-1");eq(s.quotes[0].status,"Accepted");eq(s.jobs[0].status,"Awaiting scheduling");eq(s.jobs.length,1);reject(()=>ops.approve(s,"Q-001",day,"again"));
- reject(()=>ops.advance(s,"WO-001"));reject(()=>ops.invoice(s,"WO-001"));
+ reject(()=>ops.advance(s,"WO-001",at));reject(()=>ops.invoice(s,"WO-001"));
  s=ops.schedule(s,"WO-001",{scheduledDate:day,technician:"Demo tech",instructions:"Test"});eq(s.jobs[0].status,"Scheduled");reject(()=>ops.time(s,"WO-001",day,1,"early"));
- s=ops.advance(s,"WO-001");eq(s.jobs[0].status,"In progress");s=ops.note(s,"WO-001","Test note",at);eq(s.jobs[0].notes.length,1);
+ s=ops.advance(s,"WO-001",at);eq(s.jobs[0].status,"In progress");eq(s.jobs[0].startedAt,at);reject(()=>ops.signOff(s,"WO-001",day,"Customer","Ref",""));s=ops.note(s,"WO-001","Test note",at);eq(s.jobs[0].notes.length,1);
  s=ops.time(s,"WO-001",day,"3.5","Installation");eq(s.jobs[0].timeEntries[0].hours,350);reject(()=>ops.time(s,"WO-001",day,21,"too much"));
  s=ops.movement(s,"P-001","Job usage","3","Used on job",at,"WO-001");eq(ops.stock(s,"P-001"),700);eq(s.movements.at(-1).jobId,"WO-001");
- s=ops.advance(s,"WO-001");eq(s.jobs[0].status,"Completed");reject(()=>ops.time(s,"WO-001",day,1,"late"));reject(()=>ops.movement(s,"P-001","Job usage",1,"late",at,"WO-001"));
- s=ops.invoice(s,"WO-001");eq(s.invoices[0].total,102300);reject(()=>ops.invoice(s,"WO-001"));
+ reject(()=>ops.complete(s,"WO-001",day,""));s=ops.complete(s,"WO-001",day,"Installation complete");eq(s.jobs[0].status,"Completed");eq(s.jobs[0].completion.summary,"Installation complete");reject(()=>ops.time(s,"WO-001",day,1,"late"));reject(()=>ops.movement(s,"P-001","Job usage",1,"late",at,"WO-001"));
+ s=ops.signOff(s,"WO-001",day,"Demo customer","External email","Acknowledged");eq(s.jobs[0].signOff.reference,"External email");reject(()=>ops.signOff(s,"WO-001",day,"Demo customer","Again",""));s=ops.invoice(s,"WO-001");eq(s.invoices[0].total,102300);reject(()=>ops.invoice(s,"WO-001"));
  s=ops.saveCustomer(s,{...s.customers[1],name:"Changed name"},"C-002");eq(s.quotes[0].customerSnapshot.name,"Test Company");
  s=ops.saveQuote(s,q);s=ops.send(s,"Q-002",day);s=ops.decline(s,"Q-002",day,"Not proceeding");eq(s.jobs.length,1);eq(s.quotes[1].status,"Declined");
  eq(ops.validate(JSON.parse(JSON.stringify(s))).invoices.length,1);reject(()=>ops.validate({...s,quotes:[{...s.quotes[0],total:0},s.quotes[1]]}));reject(()=>ops.validate({...s,jobs:[]}));
  let old=legacy.initial();old=legacy.quote(old,"C-001","Old job",450,4,120);old=legacy.accept(old,"Q-001");old=legacy.advance(old,"WO-001");old=legacy.advance(old,"WO-001");old=legacy.invoice(old,"WO-001");const saved=JSON.stringify(old);
+ let rev=ops.initial();rev=ops.saveQuote(rev,{...q,customerId:"C-001"});rev=ops.send(rev,"Q-001",day);rev=ops.revise(rev,"Q-001",day,"Changed scope");eq(rev.quotes[0].status,"Superseded");eq(rev.quotes[1].revisesQuoteId,"Q-001");eq(rev.quotes[1].status,"Draft");eq(rev.jobs.length,0);reject(()=>ops.approve(rev,"Q-001",day,"Old approval"));eq(ops.validate(rev).quotes.length,2);
  const migrated=ops.migrate(old);eq(JSON.stringify(old),saved);eq(migrated.invoices[0].total,102300);eq(migrated.jobs[0].status,"Completed");eq(migrated.quotes[0].approval,null);eq(migrated.quotes[0].legacy,true);eq(migrated.quotes[0].status,"Accepted");
  return n;
 }

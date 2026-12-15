@@ -3,7 +3,7 @@ function operationsFactory(legacy){
  "use strict";
  const fields={name:160,contact:120,email:160,phone:50,billingAddress:500,siteAddress:500,abn:30,notes:1000};
  const itemFields={sku:50,name:160,category:80,unit:30,location:100,supplier:160,notes:500};
- const states=["Draft","Sent","Accepted","Declined"];
+ const states=["Draft","Sent","Accepted","Declined","Superseded"];
  const jobStates=["Awaiting scheduling","Scheduled","In progress","Completed"];
  const id=(prefix,rows)=>prefix+"-"+String(rows.length+1).padStart(3,"0");
  const requireTrue=(ok,msg)=>{if(!ok)throw Error(msg);};
@@ -82,22 +82,40 @@ function operationsFactory(legacy){
   requireTrue(!q.validUntil||approvedOn<=q.validUntil,"Quotation validity has expired; review the quotation before approval.");
   const approval={on:approvedOn,reference:str(reference,200,true)};
   const updated=replace(s,"quotes",qid,{...q,status:"Accepted",approval});
-  return add(updated,"jobs",{id:id("WO",s.jobs),quoteId:qid,status:"Awaiting scheduling",scheduledDate:"",technician:"",instructions:"",notes:[],timeEntries:[],legacy:false});
+  return add(updated,"jobs",{id:id("WO",s.jobs),quoteId:qid,status:"Awaiting scheduling",scheduledDate:"",technician:"",instructions:"",notes:[],timeEntries:[],startedAt:null,completion:null,signOff:null,legacy:false});
  }
  function decline(s,qid,on,reason){
   const q=find(s.quotes,qid);requireTrue(q.status==="Sent","Only sent quotations can be declined.");
   const d=date(on);requireTrue(d>=q.sentOn,"Decline date cannot precede sent date.");
   return replace(s,"quotes",qid,{...q,status:"Declined",decline:{on:d,reason:str(reason,200,true)}});
  }
+ function revise(s,qid,on,reason){
+  const q=find(s.quotes,qid);requireTrue(q.status==="Sent","Only sent quotations can be superseded by a revision.");
+  const d=date(on);requireTrue(d>=q.sentOn,"Revision date cannot precede sent date.");
+  const replacementId=id("Q",s.quotes),customer=find(s.customers,q.customerId);
+  const updated=replace(s,"quotes",qid,{...q,status:"Superseded",superseded:{on:d,reason:str(reason,200,true),replacementId}});
+  const lines=q.lines.map(l=>({...l}));
+  return add(updated,"quotes",{id:replacementId,customerId:q.customerId,customerSnapshot:snapshot(customer),description:q.description,siteAddress:q.siteAddress,issued:d,validUntil:"",reference:q.reference,terms:q.terms,lines,...sums(lines),status:"Draft",sentOn:null,approval:null,decline:null,legacy:false,revisesQuoteId:qid});
+ }
  function schedule(s,jid,v){
   const j=find(s.jobs,jid);requireTrue(["Awaiting scheduling","Scheduled"].includes(j.status),"Only open unscheduled/scheduled work can be scheduled.");
   const scheduledDate=date(v.scheduledDate),q=find(s.quotes,j.quoteId);requireTrue(!q.approval||scheduledDate>=q.approval.on,"Schedule cannot precede customer approval.");const technician=str(v.technician,120,true),instructions=str(v.instructions??"",1000);
   return replace(s,"jobs",jid,{...j,status:"Scheduled",scheduledDate,technician,instructions});
  }
- function advance(s,jid){
-  const j=find(s.jobs,jid);const next={"Scheduled":"In progress","In progress":"Completed"}[j.status];
-  requireTrue(next,"Schedule the job before starting; completed jobs cannot be advanced.");
-  return replace(s,"jobs",jid,{...j,status:next});
+ function advance(s,jid,at){
+  const j=find(s.jobs,jid);requireTrue(j.status==="Scheduled","Only scheduled work orders can be started.");
+  return replace(s,"jobs",jid,{...j,status:"In progress",startedAt:timestamp(at)});
+ }
+ function complete(s,jid,on,summary){
+  const j=find(s.jobs,jid),q=find(s.quotes,j.quoteId);requireTrue(j.status==="In progress","Only in-progress work orders can be completed.");
+  const d=date(on);requireTrue(!q.approval||d>=q.approval.on,"Completion cannot precede customer approval.");
+  return replace(s,"jobs",jid,{...j,status:"Completed",completion:{on:d,summary:str(summary,1000,true)}});
+ }
+ function signOff(s,jid,on,name,reference,notes){
+  const j=find(s.jobs,jid),q=find(s.quotes,j.quoteId);requireTrue(j.status==="Completed","Complete the work order before recording customer acknowledgement.");
+  requireTrue(!j.signOff,"Customer acknowledgement has already been recorded.");
+  const d=date(on);requireTrue(d>=(j.completion?.on||q.approval?.on||""),"Acknowledgement cannot precede completion or approval.");
+  return replace(s,"jobs",jid,{...j,signOff:{on:d,name:str(name,120,true),reference:str(reference,200,true),notes:str(notes??"",1000)}});
  }
  function note(s,jid,text,at){
   const j=find(s.jobs,jid);requireTrue(j.status!=="Completed","Completed jobs are read-only in this demo.");
@@ -247,6 +265,12 @@ function operationsFactory(legacy){
     else requireTrue(q.legacy,"Customer approval required.");
    }
    if(q.status==="Declined"){requireTrue(q.sentOn&&q.decline&&q.approval===null&&date(q.decline.on)>=q.sentOn,"Invalid decline.");str(q.decline.reason,200,true);}
+   if(q.status==="Superseded"){
+    requireTrue(q.sentOn&&q.superseded&&q.approval===null&&q.decline===null&&date(q.superseded.on)>=q.sentOn,"Invalid superseded quote.");
+    str(q.superseded.reason,200,true);const r=find(s.quotes,q.superseded.replacementId);
+    requireTrue(s.quotes.indexOf(r)>s.quotes.indexOf(q)&&r.revisesQuoteId===q.id&&r.customerId===q.customerId&&r.issued>=q.superseded.on,"Invalid quotation revision link.");
+   }else requireTrue(q.superseded==null,"Unexpected revision replacement.");
+   if(q.revisesQuoteId){const parent=find(s.quotes,q.revisesQuoteId);requireTrue(parent.status==="Superseded"&&parent.superseded?.replacementId===q.id,"Orphan quotation revision.");}
   }
   const accepted=new Set();
   for(const j of s.jobs){const q=find(s.quotes,j.quoteId);requireTrue(q.status==="Accepted"&&!accepted.has(q.id)&&jobStates.includes(j.status)&&typeof j.legacy==="boolean","Invalid work order.");accepted.add(q.id);
@@ -254,6 +278,10 @@ function operationsFactory(legacy){
    if(j.scheduledDate){date(j.scheduledDate);str(j.technician,120,true);}
    else requireTrue(j.status==="Awaiting scheduling"||j.legacy,"Schedule required.");
    str(j.instructions,1000);
+   if(j.startedAt!=null){timestamp(j.startedAt);requireTrue(["In progress","Completed"].includes(j.status),"Unexpected job start.");}
+   if(j.completion!=null){requireTrue(j.status==="Completed"&&date(j.completion.on)>=(q.approval?.on||""),"Invalid job completion.");str(j.completion.summary,1000,true);}
+   else if(Object.hasOwn(j,"completion")&&!j.legacy)requireTrue(j.status!=="Completed","Completion summary required.");
+   if(j.signOff!=null){requireTrue(j.status==="Completed"&&date(j.signOff.on)>=(j.completion?.on||q.approval?.on||""),"Invalid customer acknowledgement.");str(j.signOff.name,120,true);str(j.signOff.reference,200,true);str(j.signOff.notes,1000);}
    for(const n of j.notes){str(n.text,1000,true);timestamp(n.at);}
    const daily=new Map();for(const t of j.timeEntries){date(t.on);str(t.detail,300,true);requireTrue(exact(t.hours,2400)&&t.hours>0,"Invalid hours.");daily.set(t.on,(daily.get(t.on)||0)+t.hours);requireTrue(daily.get(t.on)<=2400,"Invalid daily hours.");}
   }
@@ -269,7 +297,7 @@ function operationsFactory(legacy){
   validatePurchasing(s);
   return s;
  }
- return {initial,migrate,validate,saveCustomer,saveItem,stock,movement,saveQuote,send,approve,decline,schedule,advance,note,time,invoice,amount,sums,saveSupplier,savePurchase,orderPurchase,receivePurchase,cancelPurchase,received};
+ return {initial,migrate,validate,saveCustomer,saveItem,stock,movement,saveQuote,send,approve,decline,revise,schedule,advance,complete,signOff,note,time,invoice,amount,sums,saveSupplier,savePurchase,orderPurchase,receivePurchase,cancelPurchase,received};
 }
 const NordekOps=operationsFactory(typeof module!=="undefined"&&module.exports?require("./core.js"):NordekCore);
 if(typeof module!=="undefined")module.exports=NordekOps;
