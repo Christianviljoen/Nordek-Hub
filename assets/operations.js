@@ -107,6 +107,44 @@ function operationsFactory(legacy){
   if(editId){find(s.employees,editId);return replace(s,"employees",editId,{id:editId,...x});}
   return add(s,"employees",{id:id("EMP",s.employees),...x});
  }
+
+ const assetFields={code:50,name:160,manufacturer:120,model:120,serial:120,registration:50,location:120,notes:1000};
+ function assetValues(s,v){
+  const a=fieldsOf(v,assetFields,["code","name","location"]);a.code=a.code.toUpperCase();
+  requireTrue(["Fleet","Equipment"].includes(v.kind),"Select an asset type.");
+  requireTrue(["Active","Out of service","Retired"].includes(v.status),"Select an asset status.");
+  const employeeId=v.employeeId||null;let assignedName="";
+  if(employeeId){const e=find(s.employees,employeeId);requireTrue(e.status==="Active","Select an active employee.");assignedName=e.name;}
+  const purchaseDate=v.purchaseDate?date(v.purchaseDate):"",nextService=v.nextService?date(v.nextService):"";
+  requireTrue(!purchaseDate||!nextService||nextService>=purchaseDate,"Next service date cannot precede purchase date.");
+  return {...a,kind:v.kind,status:v.status,employeeId,assignedName,purchaseDate,nextService};
+ }
+ function saveAsset(s,v,editId=""){
+  const a=assetValues(s,v);requireTrue(!s.assetRecords.some(x=>x.code===a.code&&x.id!==editId),"Asset code already exists.");
+  if(editId){const existing=find(s.assetRecords,editId);requireTrue(a.kind===existing.kind,"Asset type cannot be changed through this editor.");return replace(s,"assetRecords",editId,{id:editId,...a});}
+  return add(s,"assetRecords",{id:id("AST",s.assetRecords),...a});
+ }
+ function serviceAsset(s,assetId,v){
+  const a=find(s.assetRecords,assetId);requireTrue(a.status!=="Retired","Retired assets cannot receive new service entries.");
+  const on=date(v.on),nextService=v.nextService?date(v.nextService):"";
+  requireTrue(!a.purchaseDate||on>=a.purchaseDate,"Service date cannot precede purchase date.");
+  requireTrue(!nextService||nextService>=on,"Next service date cannot precede service date.");
+  const record={id:id("ASV",s.assetServices),assetId,on,description:str(v.description,1000,true),provider:str(v.provider??"",160),reference:str(v.reference,200,true),cost:v.cost===""||v.cost==null?null:amount(v.cost),nextService};
+  let updated=add(s,"assetServices",record);
+  if(nextService)updated=replace(updated,"assetRecords",assetId,{...a,nextService});
+  return updated;
+ }
+ function validateAssets(s){
+  const codes=new Set();
+  for(const a of s.assetRecords){
+   fieldsOf(a,assetFields,["code","name","location"]);requireTrue(a.code===a.code.toUpperCase()&&!codes.has(a.code),"Invalid or duplicate asset code.");codes.add(a.code);
+   requireTrue(["Fleet","Equipment"].includes(a.kind)&&["Active","Out of service","Retired"].includes(a.status),"Invalid asset type/status.");
+   if(a.employeeId){find(s.employees,a.employeeId);str(a.assignedName,160,true);}else requireTrue(a.assignedName==="","Unexpected assigned name.");
+   if(a.purchaseDate)date(a.purchaseDate);
+   if(a.nextService)requireTrue(date(a.nextService)>=(a.purchaseDate||""),"Invalid service due date.");
+  }
+  for(const r of s.assetServices){const a=find(s.assetRecords,r.assetId);date(r.on);str(r.description,1000,true);str(r.provider,160);str(r.reference,200,true);requireTrue(r.cost===null||exact(r.cost),"Invalid service cost.");if(r.nextService)requireTrue(date(r.nextService)>=r.on,"Invalid next service date.");}
+ }
  function schedule(s,jid,v){
   const j=find(s.jobs,jid);requireTrue(["Awaiting scheduling","Scheduled"].includes(j.status),"Only open unscheduled/scheduled work can be scheduled.");
   const scheduledDate=date(v.scheduledDate),q=find(s.quotes,j.quoteId);requireTrue(!q.approval||scheduledDate>=q.approval.on,"Schedule cannot precede customer approval.");const technicianId=v.technicianId||null;
@@ -242,7 +280,7 @@ function operationsFactory(legacy){
  }
  function migrate(old){
   legacy.validate(old);
-  let s={version:2,customers:old.customers.map(c=>({id:c.id,...customerValues(c)})),quotes:[],jobs:[],invoices:[],items:[],movements:[],suppliers:[],purchaseOrders:[],purchaseReceipts:[],employees:[]};
+  let s={version:2,customers:old.customers.map(c=>({id:c.id,...customerValues(c)})),quotes:[],jobs:[],invoices:[],items:[],movements:[],suppliers:[],purchaseOrders:[],purchaseReceipts:[],employees:[],assetRecords:[],assetServices:[]};
   s.quotes=old.quotes.map(q=>{
    const lines=[];if(q.materials)lines.push({type:"Material",itemId:null,description:"Legacy materials",quantity:100,unitPrice:q.materials,total:q.materials});
    if(q.hours)lines.push({type:"Labour",itemId:null,description:"Legacy labour",quantity:q.hours,unitPrice:q.rate,total:q.labour});
@@ -258,7 +296,8 @@ function operationsFactory(legacy){
   requireTrue(s&&s.version===2,"Unsupported demo data version.");
   if(s.suppliers===undefined&&s.purchaseOrders===undefined&&s.purchaseReceipts===undefined)s={...s,suppliers:[],purchaseOrders:[],purchaseReceipts:[]};
   if(s.employees===undefined)s={...s,employees:[]};
-  for(const [k,p] of [["customers","C"],["quotes","Q"],["jobs","WO"],["invoices","INV"],["items","P"],["movements","M"],["suppliers","SUP"],["purchaseOrders","PO"],["purchaseReceipts","GR"],["employees","EMP"]]){
+  if(s.assetRecords===undefined&&s.assetServices===undefined)s={...s,assetRecords:[],assetServices:[]};
+  for(const [k,p] of [["customers","C"],["quotes","Q"],["jobs","WO"],["invoices","INV"],["items","P"],["movements","M"],["suppliers","SUP"],["purchaseOrders","PO"],["purchaseReceipts","GR"],["employees","EMP"],["assetRecords","AST"],["assetServices","ASV"]]){
    requireTrue(Array.isArray(s[k])&&s[k].every((r,i)=>r&&r.id===id(p,{length:i})),"Invalid "+k+" records.");
   }
   for(const c of s.customers)customerValues(c);
@@ -311,10 +350,10 @@ function operationsFactory(legacy){
    if(m.kind==="Job usage"){const j=find(s.jobs,m.jobId);requireTrue(["In progress","Completed"].includes(j.status),"Invalid job usage.");}else requireTrue(m.jobId===null,"Unexpected job link.");
    const n=(balance.get(m.itemId)||0)+m.delta;requireTrue(Number.isSafeInteger(n)&&n>=0,"Negative stock.");balance.set(m.itemId,n);
   }
-  validatePurchasing(s);
+  validatePurchasing(s);validateAssets(s);
   return s;
  }
- return {initial,migrate,validate,saveCustomer,saveItem,stock,movement,saveQuote,send,approve,decline,revise,saveEmployee,schedule,advance,complete,signOff,note,time,invoice,amount,sums,saveSupplier,savePurchase,orderPurchase,receivePurchase,cancelPurchase,received};
+ return {initial,migrate,validate,saveCustomer,saveItem,stock,movement,saveQuote,send,approve,decline,revise,saveEmployee,saveAsset,serviceAsset,schedule,advance,complete,signOff,note,time,invoice,amount,sums,saveSupplier,savePurchase,orderPurchase,receivePurchase,cancelPurchase,received};
 }
 const NordekOps=operationsFactory(typeof module!=="undefined"&&module.exports?require("./core.js"):NordekCore);
 if(typeof module!=="undefined")module.exports=NordekOps;

@@ -268,8 +268,26 @@
   const manual=state.jobs.filter(j=>j.status!=="Completed"&&!j.technicianId&&j.technician).length;
   section("executive5").append(metrics("Workforce overview",[["Active employees",String(active)],["Inactive employees",String(state.employees.length-active)],["Open jobs linked to employees",String(assigned)],["Open jobs with manual names",String(manual)]]),table("Workload by employee",["Employee","Role","Status","Open jobs","Completed jobs"],state.employees.map(e=>row([e.name,e.role,e.status,state.jobs.filter(j=>j.technicianId===e.id&&j.status!=="Completed").length,state.jobs.filter(j=>j.technicianId===e.id&&j.status==="Completed").length]))));
  }
+
+ function assets(){
+  for(const [id,kind] of [["hub7","Fleet"],["hub8","Equipment"]]){
+   const r=section(id),list=state.assetRecords.filter(a=>a.kind===kind);
+   const defs=[["code","Asset code",50,true],["name","Asset description",160,true],["manufacturer","Manufacturer",120],["model","Model",120],["serial","Serial / VIN",120],...(kind==="Fleet"?[["registration","Registration",50]]:[]),["location","Location / branch",120,true],["notes","Notes",1000]];
+   function edit(a,close){
+    const fields=defs.map(([name,label,maxLength,required])=>({name,label,maxLength,required,value:a?.[name]||"",type:name==="notes"?"textarea":"text",wide:name==="notes"}));
+    fields.push({name:"status",label:"Operational record status",type:"select",options:["Active","Out of service","Retired"].map(x=>[x,x]),value:a?.status||"Active",required:true},{name:"employeeId",label:"Assigned employee",type:"select",options:[["","Unassigned"],...state.employees.filter(e=>e.status==="Active").map(e=>[e.id,e.name])],value:a?.employeeId||""},{name:"purchaseDate",label:"Acquisition date",type:"date",value:a?.purchaseDate||""},{name:"nextService",label:"Next service due date",type:"date",value:a?.nextService||""});
+    return form(a?"Edit "+a.id:"New "+kind.toLowerCase()+" record",fields,v=>write(s=>api.saveAsset(s,{...v,kind},a?.id||""),"Asset record saved."),{cancel:close}).element;
+   }
+   function service(a,close){
+    return form("Service entry for "+a.code,[{name:"on",label:"Service date",type:"date",required:true,value:today()},{name:"provider",label:"Provider / technician",maxLength:160},{name:"reference",label:"Service report / reference",required:true,maxLength:200},{name:"cost",label:"Cost ex GST ($), if known",type:"number"},{name:"nextService",label:"Next due date (optional)",type:"date"},{name:"description",label:"Work performed",type:"textarea",wide:true,required:true,maxLength:1000}],v=>write(s=>api.serviceAsset(s,a.id,v),"Service record added."),{cancel:close,submit:"Save service entry"}).element;
+   }
+   function history(a){return table("Service history",["Date","Work","Provider","Reference","Cost ex GST","Next due"],newest(state.assetServices.filter(x=>x.assetId===a.id)).map(x=>row([x.on,x.description,x.provider||"Not set",x.reference,money(x.cost),x.nextService||"Not set"])));}
+   const due=a=>a.status!=="Retired"&&a.nextService&&a.nextService<=today();
+   r.append(metrics(kind+" overview",[["Registered assets",String(list.length)],["Active",String(list.filter(a=>a.status==="Active").length)],["Service due / overdue",String(list.filter(due).length)]]),panel(kind+" register",button("New asset",()=>editor(r,"Asset details",close=>edit(null,close)),"add","button-primary")),table(kind,["Code","Description","Model / serial","Location","Assigned","Status","Next service","Actions"],newest(list).map(a=>row([a.code,a.name,[a.manufacturer,a.model,a.serial,a.registration].filter(Boolean).join(" · ")||"Not set",a.location,a.assignedName||"Unassigned",a.status,a.nextService?(a.nextService+(due(a)?" (due)":"")):"Not set",actionGroup(button("Edit",()=>editor(r,"Asset details",close=>edit(a,close)),"edit"),button("History",()=>editor(r,"Asset service history",close=>append(node("div"),history(a),button("Close",close,"close"))),"info"),a.status!=="Retired"?button("Record service",()=>editor(r,"Service entry",close=>service(a,close)),"add"):null)],Object.values(a).join(" ")))));
+  }
+ }
  function render(){
-  customers();quotes();jobs();inventory();invoices();executive();employees();
+  customers();quotes();jobs();inventory();invoices();executive();employees();assets();
   const counts={customers:state.customers.length,quotes:state.quotes.length,jobs:state.jobs.filter(j=>j.status!=="Completed").length,invoices:state.invoices.length};
   for(const [k,v] of Object.entries(counts))get("summary-"+k).textContent=String(v);
   get("workflow-stats").textContent=counts.customers+" demo customers | "+counts.quotes+" quotations | "+counts.jobs+" open jobs | "+counts.invoices+" invoice drafts";

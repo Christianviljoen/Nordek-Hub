@@ -48,6 +48,8 @@ function test(){
  click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();eq(state().quotes[0].status,"Sent");eq(state().jobs.length,0);
  click("ops-hub1","Customer approval");f=firstForm("ops-hub1");set(f,"reference","Demo email");f.submit();eq(state().jobs[0].status,"Awaiting scheduling");
  click("ops-hub13","New employee");f=firstForm("ops-hub13");set(f,"name","Test technician");set(f,"role","Technician");f.submit();eq(state().employees.length,1);
+ click("ops-hub7","New asset");f=firstForm("ops-hub7");set(f,"code","VAN-01");set(f,"name","Demo van");set(f,"location","ADL");set(f,"employeeId","EMP-001");f.submit();eq(state().assetRecords[0].assignedName,"Test technician");
+ click("ops-hub7","Record service");f=firstForm("ops-hub7");set(f,"description","Demo service");set(f,"reference","SERV-1");set(f,"cost","125");f.submit();eq(state().assetServices[0].cost,12500);
  click("ops-hub2","Schedule");f=firstForm("ops-hub2");set(f,"technicianId","EMP-001");f.submit();eq(state().jobs[0].status,"Scheduled");eq(state().jobs[0].technicianId,"EMP-001");
  click("ops-field0","Start");eq(state().jobs[0].status,"In progress");
  f=firstForm("ops-field5");set(f,"jobId","WO-001");set(f,"hours","2");set(f,"detail","Installation");f.submit();eq(state().jobs[0].timeEntries[0].hours,200);
