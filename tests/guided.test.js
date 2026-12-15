@@ -15,6 +15,7 @@ function tests(api){
  reject(()=>api.addPhoto(s,{quoteId:q,stage:"Before",caption:"Test",reference:"Test",at,data:"data:image/svg+xml;base64,AAAA"}));
  s=api.addPhoto(s,{quoteId:q,jobId:jid,stage:"Before",caption:"Test",reference:"Test",at,data:"data:image/png;base64,AAAA"});eq(api.photosFor(s,q).length,1);
  eq(api.validate(JSON.parse(JSON.stringify(s))).photos.length,4);
+ eq(s.projects.length,1);eq(s.quotes[0].projectId,s.projects[0].id);eq(s.quotes[1].projectId,s.projects[0].id);eq(api.documentsFor(s,s.quotes[0].id).length,2);eq(api.documentsFor(s,s.quotes[1].id).length,2);eq(s.obligations.length,2);eq(api.dueStatus(s.obligations[0],on),"Due within 30 days");eq(api.dueStatus(s.obligations[1],on),"Evidence missing");reject(()=>api.saveQuote(s,{customerId:"C-001",projectId:s.projects[0].id,description:"Wrong customer",issued:on,lines:[{type:"Service",description:"Test",quantity:"1",unitPrice:"1"}]}));
  return n;
 }
 console.log(tests(api)+" guided workflow assertions passed");
