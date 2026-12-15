@@ -81,7 +81,7 @@ function test(){
  click("ops-hub1","Customer approval");f=firstForm("ops-hub1");set(f,"reference","Lawn approval");f.submit();eq(state().jobs.length,2);eq(state().jobs[1].status,"Awaiting scheduling");
  click("ops-hub2","Schedule");f=firstForm("ops-hub2");set(f,"technicianId","EMP-001");f.submit();click("ops-field0","Start");eq(state().jobs[1].status,"In progress");
  click("ops-field0","Open");eq(txt(get("ops-field0")).includes("Scope checklist"),true);click("ops-field0","Mark done");eq(state().jobs[1].taskProgress[0].done,true);click("ops-field0","Reopen task");eq(state().jobs[1].taskProgress[0].done,false);
- f=firstForm("ops-field0");set(f,"resourceId","R-002");set(f,"quantity","2");set(f,"detail","Mower use");f.submit();eq(state().jobs[1].resourceUsage[0].unitCost,1500);eq(ops.jobCosting(state(),"WO-002").knownCost,3000);click("ops-field0","Close");
+ f=all(get("ops-field0"),n=>n.tag==="form"&&all(n,x=>x.name==="resourceId").length)[0];set(f,"resourceId","R-002");set(f,"quantity","2");set(f,"detail","Mower use");f.submit();eq(state().jobs[1].resourceUsage[0].unitCost,1500);eq(ops.jobCosting(state(),"WO-002").knownCost,3000);click("ops-field0","Close");
  f=firstForm("ops-field5");set(f,"jobId","WO-002");set(f,"hours","2.5");set(f,"resourceId","R-001");set(f,"detail","Mow and edge");f.submit();eq(state().jobs[1].timeEntries[0].costRate,4500);eq(ops.jobCosting(state(),"WO-002").recordedCost,14250);
  click("ops-hub1","New package quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","BOM and separate labour");set(f,"presentation","Lump sum");pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"packageId","PKG-002");set(pkg,"measurement","1");
  const addResourceButton=all(f,n=>n.tag==="button"&&txt(n)==="Add catalogue item")[0];addResourceButton.click();const res=all(f,n=>n.className==="resource-line")[0];set(res,"resourceId","R-006");set(res,"description","Extra labour");set(res,"quantity","2");set(res,"unitPrice","100");f.submit();eq(state().quotes[4].subtotal,70000);eq(state().quotes[4].lines.length,2);eq(ops.quotePlan(state().quotes[4]).estimatedCost,30000);
@@ -97,6 +97,18 @@ function test(){
  pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"sellingOverride","300");f.submit();eq(state().quotes.length,0);
  set(pkg,"overrideReason","Customer discount");f.submit();eq(state().quotes[0].total,33000);eq(state().quotes[0].lines[0].packageSnapshot.sale,32500);
  click("ops-hub1","Customer preview");preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];eq(txt(preview).includes("$300.00"),true);eq(txt(preview).includes("Customer discount"),false);click("ops-hub1","Close");
+ // v0.8: guided example uses real domain transitions; append, never reset.
+ const countBefore=state().quotes.length;click("ops-demo","Load guided example");eq(state().exampleLoaded,true);eq(state().quotes.length,countBefore+2);eq(state().jobs.length,2);eq(state().invoices.length,1);eq(state().photos.length,3);
+ const firstJob=state().jobs[0],qExample=state().quotes.find(q=>q.id===firstJob.quoteId);
+ eq(qExample.subtotal,12000);eq(ops.suggestedMinutes(qExample),60);eq(firstJob.booking.start,"09:00");
+ click("ops-field0","Open job card");eq(txt(get("ops-field0")).includes("four fitting replacements"),true);click("ops-field0","Start this job");eq(state().jobs[0].status,"In progress");eq(txt(get("ops-field0")).includes("Do the job"),true);click("ops-field0","Close");
+ // Existing stock and labour selections cannot be mixed.
+ click("ops-hub1","New quotation");f=firstForm("ops-hub1");let line=all(f,n=>n.className==="quote-line")[0],controls=all(line,n=>n.tag==="select"||n.tag==="input");
+ controls[0].value="Labour";controls[0].events.change();eq(controls[1].children.some(o=>o.value.startsWith("P-")),false);const labour=state().resources.at(-1);controls[1].value=labour.id;controls[1].events.change();eq(controls[2].value,"Demo technician labour");eq(controls[4].value,"120.00");click("ops-hub1","Cancel");
+ click("inventory-tabs","BOMs & standard tasks");eq(get("ops-hub4").hidden,true);eq(get("ops-packages").hidden,false);click("inventory-tabs","Stock items");eq(get("ops-hub4").hidden,false);eq(get("ops-packages").hidden,true);
+ // Before/after links appear on the invoice without duplicating the records.
+ click("ops-hub6","View evidence (2)");eq(txt(get("ops-hub6")).includes("post-service condition"),true);click("ops-hub6","Close");
+ f=firstForm("ops-field4");set(f,"quoteId",firstJob.quoteId);set(f,"stage","After");set(f,"caption","Demo finished fitting");set(f,"reference","TEST-AFTER");f.submit();eq(ops.photosFor(state(),firstJob.quoteId).length,2);eq(state().photos.at(-1).jobId,firstJob.id);
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");
