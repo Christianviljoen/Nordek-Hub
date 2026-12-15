@@ -8,11 +8,22 @@ On Windows, install Python 3 and double-click `Start-NORDEK-HUB.bat`. It opens h
 Alternative: `python3 -m http.server 8000` then open http://localhost:8000. No runtime dependencies or build step. For an isolated candidate, set `NORDEK_PORT=8766` in the launching shell; this creates a different browser storage origin. `NORDEK_NO_BROWSER=1` disables automatic browser opening. Do not use the generic HTTP server on an untrusted network.
 
 ## Tests
+Run from the candidate root with Node 18+:
+
+```text
+node tests/core.test.js
+node tests/foundation.test.js
+node tests/navigation.test.js
+node tests/app.test.js
+```
+The JavaScript tests include mocked DOM interactions, not a real browser. Visual and Windows acceptance remain required.
+
 `node tests/foundation.test.js` verifies the official asset references and navigation structure. 
 
 `node tests/core.test.js` (Node 18+). Covers quote arithmetic, validation, linked records, duplicate prevention, job lifecycle and invoice drafts.
 
 ## Manual browser acceptance checklist (not yet executed)
+0. Check the candidate banner, official header logo, portal icons, active navigation and home overview. Test desktop, tablet and narrow phone. Home counts must reflect the current browser's demo state.
 1. Create a fictional customer in HUB.
 2. Save a quote for that customer. 450 materials + 4 hours × 120 = 930 ex GST, 1,023 incl GST.
 3. Accept the quote; verify the same work order appears in FIELD.

@@ -34,9 +34,11 @@
    }));
    table(p+"-invoices",["Draft","Work order","Customer","Total incl. GST","Status"],s.invoices.map(i=>{const q=quote(s.jobs.find(j=>j.id===i.jobId).quoteId);return [i.id,i.jobId,name(q.customerId),money(q.total),"Draft only"];}));
   }
-  get("workflow-stats").textContent=s.customers.length+" demo customers | "+s.quotes.length+" quotations | "+s.jobs.filter(j=>j.status!=="Completed").length+" open jobs | "+s.invoices.length+" invoice drafts";
+  const counts={customers:s.customers.length,quotes:s.quotes.length,jobs:s.jobs.filter(j=>j.status!=="Completed").length,invoices:s.invoices.length};
+  for(const [key,value] of Object.entries(counts))get("summary-"+key).textContent=String(value);
+  get("workflow-stats").textContent=counts.customers+" demo customers | "+counts.quotes+" quotations | "+counts.jobs+" open jobs | "+counts.invoices+" invoice drafts";
  }
- function sync(){try{render(read());}catch(e){msg("Storage unavailable or invalid: "+e.message+". No records overwritten.",true);}}
+ function sync(){try{render(read());}catch(e){for(const key of ["customers","quotes","jobs","invoices"])get("summary-"+key).textContent="—";get("workflow-stats").textContent="Demo counts unavailable";msg("Storage unavailable or invalid: "+e.message+". No records overwritten.",true);}}
  get("customer-form").addEventListener("submit",e=>{e.preventDefault();const f=e.currentTarget;if(change(s=>api.customer(s,f.elements.customerName.value),"Fictional customer saved."))f.reset();});
  for(const f of document.querySelectorAll(".quote-form")){
   const update=()=>{try{const q=api.price(f.elements.materials.value,f.elements.hours.value,f.elements.rate.value);f.querySelector("output").textContent="Subtotal "+money(q.subtotal)+" | GST "+money(q.gst)+" | Total "+money(q.total);}catch(e){f.querySelector("output").textContent=e.message;}};
