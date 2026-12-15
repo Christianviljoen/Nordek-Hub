@@ -33,7 +33,7 @@
    if(d.type==="select"){input=node("select");for(const [value,text] of d.options||[])input.add(new Option(text,value));}
    else if(d.type==="textarea"){input=node("textarea");input.rows=3;}
    else{input=node("input");input.type=d.type||"text";}
-   input.name=d.name;input.value=d.value??"";input.required=Boolean(d.required);if(d.type==="file")input.accept="image/jpeg,image/png,image/webp";
+   input.name=d.name;input.value=d.value??"";input.required=Boolean(d.required);if(d.type==="file"){input.accept=d.accept||"image/jpeg,image/png,image/webp";if(d.capture)input.setAttribute("capture",d.capture);}
    if(d.maxLength)input.maxLength=d.maxLength;
    if(d.type==="number"){input.min=d.min??"0";input.max=d.max??"1000000";input.step=d.step??"0.01";}
    if(d.readOnly)input.readOnly=true;
@@ -418,17 +418,64 @@
    append(card,node("strong",p.stage+" · "+p.caption),node("p",p.reference+" | "+p.at.slice(0,10)+(p.data?"":" | Reference only (no image)")));r.append(card);}
   return r;
  }
+ // Native camera capture: explicit user action, never a background camera stream.
+ function readEvidenceImage(file,done,fail){
+  if(!["image/jpeg","image/png","image/webp","image/heic","image/heif",""].includes(file.type)||file.size>25000000){fail("Choose a supported photo under 25 MB.");return;}
+  const reader=new FileReader();
+  reader.onerror=()=>fail("Unable to read photo.");
+  reader.onload=()=>{
+   const data=reader.result;
+   if(typeof data==="string"&&data.length<=450000&&/^data:image\/(?:jpeg|png|webp);base64,/.test(data)){done(data);return;}
+   // Large native camera photos need resizing for the local demo storage limit.
+   const img=new Image();
+   img.onerror=()=>fail("This photo format could not be decoded. Try JPEG or choose another image.");
+   img.onload=()=>{
+    try{
+     const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+     const max=Math.max(img.naturalWidth,img.naturalHeight);
+     if(!max||!ctx)throw Error("Photo cannot be resized.");
+     for(const edge of [1600,1200,900,640]){
+      const ratio=Math.min(1,edge/max);
+      canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+      ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      for(const quality of [.85,.7,.55]){
+       const out=canvas.toDataURL("image/jpeg",quality);
+       if(out.startsWith("data:image/jpeg;base64,")&&out.length<=450000){done(out);return;}
+      }
+     }
+     fail("Photo remains too large for demo storage. Choose a smaller photo.");
+    }catch(e){fail(e.message);}
+   };
+   img.src=data;
+  };
+  reader.readAsDataURL(file);
+ }
  function photos(){
   const root=section("field4"),selected=state.jobs.find(j=>j.id===focusedJob),quoteOptions=[["","Select quote"],...state.quotes.map(q=>[q.id,q.id+" · "+q.description])];
-  root.append(panel("Before / progress / after evidence",node("p","Evidence is stored once against a quotation and optionally its work order. Quote and invoice-draft views show the same records. Add only fictional/test images. Browser-local, maximum about 330 KB per image; no secure file store or automatic MYOB attachment."),form("",[{name:"quoteId",label:"Quotation",type:"select",required:true,options:quoteOptions,value:selected?.quoteId||""},{name:"stage",label:"Photo stage",type:"select",options:["Before","Progress","After"].map(x=>[x,x]),required:true,value:"Before"},{name:"caption",label:"What does this show?",required:true,maxLength:300,wide:true},{name:"reference",label:"Reference or filename (optional if image selected)",maxLength:200},{name:"file",label:"Optional test image (JPEG/PNG/WebP)",type:"file",wide:true}],v=>{
-   const j=state.jobs.find(j=>j.quoteId===v.quoteId);
-   const submit=data=>write(s=>api.addPhoto(s,{quoteId:v.quoteId,jobId:j?.id??null,stage:v.stage,caption:v.caption,reference:v.reference||v.file?.name||"",at:now(),data}),"Site evidence linked to quotation and any associated work order.");
-   if(!v.file){submit(null);return;}
-   if(!["image/jpeg","image/png","image/webp"].includes(v.file.type)||v.file.size>330000){msg("Not saved: Select a JPEG, PNG or WebP under 330 KB.",true);return;}
-   const reader=new FileReader();reader.onload=()=>submit(reader.result);reader.onerror=()=>msg("Not saved: Unable to read image.",true);reader.readAsDataURL(v.file);
-  },{submit:"Save linked evidence"}).element));
+  let busy=false,selection=0,prepared=null,preparedFile=null;
+  const preview=node("div",null,"camera-preview"),notice=node("p","No photo selected."),error=node("p",null,"error");error.setAttribute("role","alert");
+  function choose(controls,key){
+   const other=key==="camera"?"file":"camera",file=controls[key].files?.[0];if(!file)return;
+   controls[other].value="";const token=++selection;prepared=null;preparedFile=null;preview.replaceChildren();error.textContent="";notice.textContent="Preparing "+file.name+"…";
+   readEvidenceImage(file,data=>{
+    if(token!==selection)return;prepared=data;preparedFile=file;
+    const image=node("img");image.src=data;image.alt="Selected evidence preview";preview.replaceChildren(image);notice.textContent="Photo ready. Check it, then save linked evidence.";
+   },message=>{if(token!==selection)return;notice.textContent="Photo not ready.";error.textContent=message;});
+  }
+  const f=form("",[{name:"quoteId",label:"Quotation",type:"select",required:true,options:quoteOptions,value:selected?.quoteId||""},{name:"stage",label:"Photo stage",type:"select",options:["Before","Progress","After"].map(x=>[x,x]),required:true,value:"Before"},{name:"caption",label:"What does this show?",required:true,maxLength:300,wide:true},{name:"reference",label:"Reference or filename (optional if image selected)",maxLength:200},{name:"camera",label:"Take photo (tablet rear camera)",type:"file",accept:"image/*",capture:"environment",wide:true,onChange:c=>choose(c,"camera")},{name:"file",label:"Choose existing photo",type:"file",accept:"image/*",wide:true,onChange:c=>choose(c,"file")}],v=>{
+   if(busy)return;
+   if(v.camera&&v.file){msg("Not saved: Choose one camera photo or existing photo.",true);return;}
+   const file=v.camera||v.file,j=state.jobs.find(j=>j.quoteId===v.quoteId);
+   const submit=data=>{busy=false;write(s=>api.addPhoto(s,{quoteId:v.quoteId,jobId:j?.id??null,stage:v.stage,caption:v.caption,reference:v.reference||file?.name||"",at:now(),data}),"Site evidence linked to quotation and any associated work order.");};
+   if(!file){submit(null);return;}
+   if(prepared&&preparedFile===file){submit(prepared);return;}
+   busy=true;const token=++selection;notice.textContent="Preparing photo for save…";
+   readEvidenceImage(file,data=>{if(token!==selection){busy=false;return;}submit(data);},message=>{busy=false;error.textContent=message;msg("Not saved: "+message,true);});
+  },{submit:"Save linked evidence",extra:controls=>append(node("div",null,"photo-capture-tools"),actionGroup(button("Open tablet camera",()=>controls.camera.click(),"camera","button-primary"),button("Choose from device",()=>controls.file.click(),"upload")),notice,preview,error)});
+  root.append(panel("Before / progress / after evidence",node("p","Take a photo using the tablet camera or choose an existing image. Review the preview, add a caption and save. The same evidence is linked to the quote, job and invoice draft. Only fictional/test images: large photos are resized for this browser-local demo, not retained as full-resolution originals."),f.element));
   for(const q of state.quotes.filter(q=>api.photosFor(state,q.id).length))root.append(photoPanel(q.id,q.id+" · "+q.description));returnJob(root);
  }
+
  function jobs(){
   for(const [id,mode,title] of [["hub2","hub","Work order register"],["field0","field","My jobs"],["hub3","hub","Scheduling queue"],["field11","field","Scheduled work"]]){
    const r=section(id);let list=newest(state.jobs);
