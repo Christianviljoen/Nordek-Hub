@@ -1,13 +1,16 @@
-# NORDEK HUB v0.7 candidate — catalogue, BOMs and service packages
+# NORDEK HUB v0.8 candidate — guided tablet workflows
 
 Development demonstration only. Use fictional data. No secure authentication, trusted API, production database, live transactions, real email/order sending or real PLC connectivity.
 
 ## Windows review
-Open a separate worktree of `dev/v0.7-catalogue` and double-click `Start-NORDEK-HUB.bat` (Python 3 required). The default is http://127.0.0.1:8768/. Keep the terminal open. `NORDEK_PORT` may override the port; `NORDEK_NO_BROWSER=1` disables browser opening. Use the same browser profile and origin for persistence. Do not use a generic HTTP server on an untrusted network.
+Open a separate worktree of `dev/v0.8-guided-workflows` and double-click `Start-NORDEK-HUB.bat` (Python 3 required). The default is http://127.0.0.1:8769/. Keep the terminal open. `NORDEK_PORT` may override the port; `NORDEK_NO_BROWSER=1` disables browser opening. Use the same browser profile and origin for persistence. Do not use a generic HTTP server on an untrusted network.
 
-The v0.4, v0.5 and v0.6 installations and Git branches are preserved. The v0.7 default origin is deliberately isolated.
+Previous installations and branches are preserved. v0.8 uses a separate browser origin.
 
-## New in v0.7
+## Start here in v0.8
+Home → **Load guided example** (once; appends fictional records without resetting). Or load from FIELD → My jobs. Open the demo job card, see approval, site, instructions, scope and duration, start it, record site evidence and actual time, return to the job card and finish it. The completed example shows invoice draft and linked before/after evidence. HUB → Inventory has separate Stock items, Stock movements, Labour & services, BOMs & standard tasks tabs. Standard task builder sets labour minutes and standard unit sale price. Select Material, Labour or Service in a quote; only applicable catalogue choices appear. Scheduling reserves an active employee by date/start/end and blocks overlapping active bookings. Projects, documents and compliance contain linked fictional examples and editable registers; document records are references only, not files. FIELD Site safety and Manuals show related references, not safety approval. See V0.8-HANDOVER.md.
+
+## Existing v0.7 capabilities
 - HUB → Inventory → Catalogue / BOMs: non-stock resource register (labour, services, non-stock items, consumables, equipment use, subcontracting), plus versioned flat BOM and service package definitions. Stock items remain in the stock register.
 - Package components scale proportionally from a base measurement or remain fixed per package. Price by fixed amount, measured rate, cost markup or target gross margin. Unknown cost is not zero. Quote-specific selling price override needs an internal reason.
 - HUB or FIELD → Quotations → New package quotation. Combine single stock/manual/non-stock lines and one-price packages. Choose grouped pricing or one lump sum; show scope tasks without exposing internal recipe, rates or markup.
@@ -36,16 +39,17 @@ node tests/operations.test.js
 node tests/procurement.test.js
 node tests/assets.test.js
 node tests/catalogue.test.js
+node tests/guided.test.js
 node tests/foundation.test.js
 node tests/navigation.test.js
 node tests/app.test.js
 python -m unittest discover -s tests -p test_server.py -v
 ```
 
-Candidate evidence: 344 JavaScript assertions in the isolated JS runtime, plus static foundation checks; eight Linux loopback HTTP tests with disposable fixtures. The UI tests use a mocked DOM, not a browser. Actual Windows, browser and visual acceptance remain required.
+Candidate evidence: 408 JavaScript assertions in the isolated JS runtime, plus static foundation checks; eight Linux loopback HTTP tests with disposable fixtures. The UI tests use a mocked DOM, not a browser. Actual Windows, browser and visual acceptance remain required.
 
 ## Storage and compatibility
-Version 3 data is stored in `nordek.demo.v3`. On the same browser origin, when no v3 record exists, valid v2 data is mapped in memory; if v2 is absent, valid v1 is mapped through v2. The original v1/v2 keys are not overwritten. The first successful mutation saves v3 separately. The fictional lawn package and five example resources are seeded in the v3 model; historical v2 stock-linked quotes retain stock requirements but their historical costs are explicitly unknown. Existing accepted/locked quote totals and IDs remain. A different port has a different browser origin, so 8768 starts an isolated demo rather than importing records from 8767. No backup/import or concurrent-write guarantees. Use fictional records only.
+Version 3 data is stored in `nordek.demo.v3`. On the same browser origin, when no v3 record exists, valid v2 data is mapped in memory; if v2 is absent, valid v1 is mapped through v2. The original v1/v2 keys are not overwritten. The first successful mutation saves v3 separately. The fictional lawn package and five example resources are seeded in the v3 model; historical v2 stock-linked quotes retain stock requirements but their historical costs are explicitly unknown. Existing accepted/locked quote totals and IDs remain. A different port has a different browser origin, so 8769 starts an isolated demo rather than importing records from 8767. No backup/import or concurrent-write guarantees. Use fictional records only.
 
 ## Structure
 - `index.html`: shared shell and route containers
@@ -60,4 +64,7 @@ Version 3 data is stored in `nordek.demo.v3`. On the same browser origin, when n
 - `tests/`: dependency-free domain and mocked UI tests; HTTP server regression tests
 
 ## Limits / next decisions
-Fictional browser-local records; no trusted authorisation, database, audit identities, backup/restore, concurrent transactions or real customer data. Customer-only print content is separated, not a security boundary for the application. Browser printing has not had Windows visual acceptance. Flat BOMs only; no nested assemblies, manufacturing/build transactions, stock reservations, automated PO creation, multi-location inventory, unit conversion or procurement planning engine. One current resource price per unit, two-decimal quantities, fixed illustrative 10% GST, per-line rounding, current item cost for stock usage (not FIFO/weighted average). Unit and resource type changes after reference are restricted. Fixed resources apply once per package line; proportional resources scale from the base measure. No recurring billing, minimum charge rules, tax category matrix, automatic email, production accounting, multi-contact/site records, authenticated permissions, secure attachments, complete audit trail, live hardware or regulatory certification. Actual recorded costs may omit unentered expenses. Completion checklist remains advisory; outstanding tasks should be described in completion summary. Quote-specific override has a recorded internal reason, not an approval hierarchy. Existing 19 placeholder routes remain. Real visual, print, accessibility, performance and Windows acceptance are required. Review V0.7-HANDOVER.md before merging. Complete local standards pack still needs safe consolidation.
+Fictional browser-local records; no trusted authorisation, database, audit identities, backup/restore, concurrent transactions or real customer data. Customer-only print content is separated, not a security boundary for the application. Browser printing has not had Windows visual acceptance. Flat BOMs only; no nested assemblies, manufacturing/build transactions, stock reservations, automated PO creation, multi-location inventory, unit conversion or procurement planning engine. One current resource price per unit, two-decimal quantities, fixed illustrative 10% GST, per-line rounding, current item cost for stock usage (not FIFO/weighted average). Unit and resource type changes after reference are restricted. Fixed resources apply once per package line; proportional resources scale from the base measure. No recurring billing, minimum charge rules, tax category matrix, automatic email, production accounting, multi-contact/site records, authenticated permissions, secure attachments, complete audit trail, live hardware or regulatory certification. Actual recorded costs may omit unentered expenses. Completion checklist remains advisory; outstanding tasks should be described in completion summary. Quote-specific override has a recorded internal reason, not an approval hierarchy. Existing remaining placeholder routes remain. Real visual, print, accessibility, performance and Windows acceptance are required. Review V0.8-HANDOVER.md before merging. Complete local standards pack still needs safe consolidation.
+
+## Additional v0.8 limits
+Single-employee same-day booking, no working-hours/leave enforcement, travel auto-planning, team or multi-day reservation. Existing date-only bookings do not block times until rescheduled. Browser-local image uploads (JPEG/PNG/WebP under 330 KB per file; quota applies), reference-only seeded evidence; no secure uploads, no PDF/photo attachment to MYOB, no automated email. Project linkage is quote-based; purchase orders, budgets and milestones not integrated. Documents are metadata and revision references only, not secure files. Compliance due status is informational, no notifications or verification. Demo technician filter is not authentication. Attendance clock-in/out, MYOB live connection, fleet odometer/fuel, expanded equipment lifecycle, and production ADMIN settings remain pending. Do not use real data.
