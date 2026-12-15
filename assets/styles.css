@@ -118,3 +118,6 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 .purchase-line input,.purchase-line select { width:100%; max-width:none; }
 @media(min-width:900px) { .purchase-line { grid-template-columns:minmax(200px,1fr) 130px 180px auto; } }
 @media(max-width:600px) { .purchase-line { grid-template-columns:1fr; } }
+
+.record-form > .error:empty { display:none; }
+.record-form > .error { margin-top:var(--space-3); }

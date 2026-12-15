@@ -6,6 +6,7 @@
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
  const now=()=>new Date().toISOString();
  let state=null;
+ const activeEditors=new Map();
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(cls)e.className=cls;return e;};
  const append=(root,...items)=>{root.append(...items.filter(x=>x!==null&&x!==undefined));return root;};
  function icon(name){const i=node("img",null,"action-icon");i.src="assets/icons/actions/"+name+".svg";i.alt="";i.width=24;i.height=24;return i;}
@@ -25,7 +26,7 @@
  }
  function form(title,fields,onSubmit,opts={}){
   const f=node("form",null,"record-form"),grid=node("div",null,"form-grid"),controls={};
-  const actions=node("div",null,"action-row");
+  const actions=node("div",null,"action-row"),feedback=node("p",null,"error");feedback.setAttribute("role","alert");
   for(const d of fields){
    const label=node("label",null,d.wide?"field-wide":""),caption=node("span",d.label+(d.required?" *":""));
    let input;
@@ -36,6 +37,7 @@
    if(d.maxLength)input.maxLength=d.maxLength;
    if(d.type==="number"){input.min=d.min??"0";input.max=d.max??"1000000";input.step=d.step??"0.01";}
    if(d.readOnly)input.readOnly=true;
+   if(d.disabled)input.disabled=true;
    if(d.onChange)input.addEventListener("change",()=>d.onChange(controls));
    controls[d.name]=input;append(label,caption,input);grid.append(label);
   }
@@ -44,12 +46,18 @@
   const extra=opts.extra?opts.extra(controls):null;if(extra)f.append(extra);
   const submit=button(opts.submit||"Save",()=>{},opts.asset||"save","button-primary");submit.type="submit";
   actions.append(submit);if(opts.cancel)actions.append(button("Cancel",opts.cancel,"close"));
-  f.append(actions);
-  f.addEventListener("submit",e=>{e.preventDefault();try{const values=Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value]));onSubmit(values);}catch(err){msg("Not saved: "+err.message,true);}});
+  f.append(actions,feedback);
+  f.addEventListener("submit",e=>{e.preventDefault();feedback.textContent="";try{const values=Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value]));onSubmit(values);const status=get("demo-message").textContent;if(status.startsWith("Not saved:"))feedback.textContent=status;}catch(err){const text="Not saved: "+err.message;msg(text,true);feedback.textContent=text;}});
   return {element:f,controls};
  }
- function section(id){const r=get("ops-"+id);r.replaceChildren();return r;}
- function editor(root,title,make){const p=panel(title);root.prepend(p);p.append(make(()=>p.remove()));p.scrollIntoView({block:"nearest"});}
+ function section(id){const r=get("ops-"+id);r.replaceChildren();activeEditors.delete(r);return r;}
+ function editor(root,title,make){
+  const existing=activeEditors.get(root);
+  if(existing){existing.scrollIntoView({block:"nearest"});msg("Finish or close the open editor first.",true);return;}
+  const p=panel(title);root.prepend(p);activeEditors.set(root,p);
+  const close=()=>{p.remove();activeEditors.delete(root);};
+  p.append(make(close));p.scrollIntoView({block:"nearest"});
+ }
  function actionGroup(...items){return append(node("div",null,"row-actions"),...items);}
  function table(title,headers,rows,options={}){
   // Rows carry display values and search text; cap visible records, not stored records.
@@ -159,7 +167,7 @@
    entry.append(button("Remove line",()=>{if(lines.length===1){msg("A quote needs at least one line.",true);return;}lines.splice(lines.indexOf(controls),1);entry.remove();update();},"delete"));
    lines.push(controls);linesRoot.append(entry);update();
   }
-  const defs=[{name:"customerId",label:"Customer",type:"select",required:true,options:[["","Select customer"],...state.customers.map(c=>[c.id,c.name])],value:q?.customerId||"",onChange:controls=>{const c=state.customers.find(c=>c.id===controls.customerId.value);if(c&&!controls.siteAddress.value)controls.siteAddress.value=c.siteAddress;}},{name:"description",label:"Job title / scope",required:true,maxLength:200,value:q?.description||""},{name:"issued",label:"Quotation date",type:"date",required:true,value:q?.issued||today()},{name:"validUntil",label:"Valid until",type:"date",value:q?.validUntil||""},{name:"reference",label:"Customer RFQ / reference",maxLength:120,value:q?.reference||""},{name:"siteAddress",label:"Service site address",type:"textarea",maxLength:500,wide:true,value:q?.siteAddress||""},{name:"terms",label:"Scope details / terms / exclusions",type:"textarea",maxLength:1000,wide:true,value:q?.terms||""}];
+  const defs=[{name:"customerId",label:"Customer",type:"select",required:true,options:[["","Select customer"],...state.customers.map(c=>[c.id,c.name])],value:q?.customerId||"",disabled:Boolean(q?.revisesQuoteId),onChange:controls=>{const c=state.customers.find(c=>c.id===controls.customerId.value);if(c&&!controls.siteAddress.value)controls.siteAddress.value=c.siteAddress;}},{name:"description",label:"Job title / scope",required:true,maxLength:200,value:q?.description||""},{name:"issued",label:"Quotation date",type:"date",required:true,value:q?.issued||today()},{name:"validUntil",label:"Valid until",type:"date",value:q?.validUntil||""},{name:"reference",label:"Customer RFQ / reference",maxLength:120,value:q?.reference||""},{name:"siteAddress",label:"Service site address",type:"textarea",maxLength:500,wide:true,value:q?.siteAddress||""},{name:"terms",label:"Scope details / terms / exclusions",type:"textarea",maxLength:1000,wide:true,value:q?.terms||""}];
   const f=form(q?"Edit draft "+q.id:"Prepare quotation",defs,v=>{v.lines=lines.map(l=>Object.fromEntries(Object.entries(l).map(([k,input])=>[k,input.value])));write(s=>api.saveQuote(s,v,q?.id||""),"Quotation draft saved. Record sending before customer approval.");},{cancel:close,submit:"Save quotation draft",extra:()=>{const box=node("div",null,"quote-line-editor");append(box,node("h3","Line items"),linesRoot,button("Add line",()=>{if(lines.length<50)addLine();else msg("Maximum 50 quote lines.",true);},"add"),total);return box;}});
   (q?.lines||[{type:"Material"},{type:"Labour",description:"Labour"}]).forEach(addLine);
   return f.element;
@@ -205,7 +213,11 @@
   box.append(table("Job notes",["Date","Note"],newest(j.notes).map(n=>row([n.at,n.text]))),table("Labour entries",["Date","Hours","Work performed"],newest(j.timeEntries).map(t=>row([t.on,units(t.hours),t.detail]))),movementTable(state.movements.filter(m=>m.jobId===j.id)));
   return box;
  }
- function scheduleForm(j,close){return form("Schedule "+j.id,[{name:"scheduledDate",label:"Scheduled date",type:"date",value:j.scheduledDate||today(),required:true},{name:"technician",label:"Assigned technician",value:j.technician,required:true,maxLength:120},{name:"instructions",label:"Site instructions / work requirements",type:"textarea",value:j.instructions,maxLength:1000,wide:true}],v=>write(s=>api.schedule(s,j.id,v),"Work order scheduled."),{cancel:close,submit:"Save schedule"}).element;}
+ function scheduleForm(j,close){
+  const choices=[["","Manual fictional technician"],...state.employees.filter(e=>e.status==="Active").map(e=>[e.id,e.name+" · "+e.role])];
+  const f=form("Schedule "+j.id,[{name:"scheduledDate",label:"Scheduled date",type:"date",value:j.scheduledDate||today(),required:true},{name:"technicianId",label:"Employee assignment",type:"select",options:choices,value:choices.some(c=>c[0]===j.technicianId)?j.technicianId:""},{name:"technician",label:"Manual name (only if no employee selected)",value:j.technician,maxLength:160},{name:"instructions",label:"Site instructions / work requirements",type:"textarea",value:j.instructions,maxLength:1000,wide:true}],v=>write(s=>api.schedule(s,j.id,v),"Work order scheduled."),{cancel:close,submit:"Save schedule"});
+  return f.element;
+ }
  function jobTable(root,title,list,mode){
   return table(title,["Work order","Quote","Customer","Scope","Date","Technician","Status","Actions"],list.map(j=>{const q=quoteFor(j),billed=state.invoices.some(i=>i.jobId===j.id),actions=[button("Open",()=>editor(root,"Work order detail",close=>append(node("div"),jobDetail(j),button("Close",close,"close"))),"info")];
    if(["Awaiting scheduling","Scheduled"].includes(j.status)&&mode!=="field")actions.push(button(j.status==="Scheduled"?"Reschedule":"Schedule",()=>editor(root,"Scheduling",close=>scheduleForm(j,close)),"edit"));
@@ -242,8 +254,22 @@
   section("executive7").append(metrics("Inventory valuation (ex GST)",[["Known cost value",money(value)],["Positive stock, cost unknown",String(unknown)],["Items",String(state.items.length)]]),table("Stock cost detail",["SKU","Item","On hand","Unit cost","Known value"],items));
   section("executive11").append(metrics("Operational counts",[["Customers",String(state.customers.length)],["Open jobs",String(open)],["Completed jobs",String(state.jobs.filter(j=>j.status==="Completed").length)],["Invoice drafts",String(state.invoices.length)]]),table("Quotation pipeline",["Status","Count","Value inc GST"],counts.map(x=>row(x))));
  }
+
+ function employees(){
+  const r=section("hub13"),defs=[["name","Employee name",160,true],["role","Role / position",120,true],["specialisation","Technical specialisation",160],["email","Work email",160],["phone","Work phone",50],["notes","Notes (no private information)",1000]];
+  function edit(e,close){
+   const fields=defs.map(([name,label,maxLength,required])=>({name,label,maxLength,required,value:e?.[name]||"",type:name==="email"?"email":name==="phone"?"tel":name==="notes"?"textarea":"text",wide:name==="notes"}));
+   fields.push({name:"status",label:"Status",type:"select",options:[["Active","Active"],["Inactive","Inactive"]],value:e?.status||"Active",required:true});
+   return form(e?"Edit "+e.id:"New fictional employee",fields,v=>write(s=>api.saveEmployee(s,v,e?.id||""),"Employee saved."),{cancel:close}).element;
+  }
+  r.append(panel("Employee register",button("New employee",()=>editor(r,"Employee details",close=>edit(null,close)),"add","button-primary")),table("Employees",["ID","Name","Role","Specialisation","Work contact","Status","Actions"],newest(state.employees).map(e=>row([e.id,e.name,e.role,e.specialisation||"Not set",[e.phone,e.email].filter(Boolean).join(" / ")||"Not set",e.status,button("Edit",()=>editor(r,"Employee details",close=>edit(e,close)),"edit")],Object.values(e).join(" ")))));
+  const active=state.employees.filter(e=>e.status==="Active").length;
+  const assigned=state.jobs.filter(j=>j.status!=="Completed"&&j.technicianId).length;
+  const manual=state.jobs.filter(j=>j.status!=="Completed"&&!j.technicianId&&j.technician).length;
+  section("executive5").append(metrics("Workforce overview",[["Active employees",String(active)],["Inactive employees",String(state.employees.length-active)],["Open jobs linked to employees",String(assigned)],["Open jobs with manual names",String(manual)]]),table("Workload by employee",["Employee","Role","Status","Open jobs","Completed jobs"],state.employees.map(e=>row([e.name,e.role,e.status,state.jobs.filter(j=>j.technicianId===e.id&&j.status!=="Completed").length,state.jobs.filter(j=>j.technicianId===e.id&&j.status==="Completed").length]))));
+ }
  function render(){
-  customers();quotes();jobs();inventory();invoices();executive();
+  customers();quotes();jobs();inventory();invoices();executive();employees();
   const counts={customers:state.customers.length,quotes:state.quotes.length,jobs:state.jobs.filter(j=>j.status!=="Completed").length,invoices:state.invoices.length};
   for(const [k,v] of Object.entries(counts))get("summary-"+k).textContent=String(v);
   get("workflow-stats").textContent=counts.customers+" demo customers | "+counts.quotes+" quotations | "+counts.jobs+" open jobs | "+counts.invoices+" invoice drafts";

@@ -17,7 +17,10 @@ function tests(ops,legacy){
  reject(()=>ops.saveQuote(s,q,"Q-001"));reject(()=>ops.approve(s,"Q-001",day,""));reject(()=>ops.approve(s,"Q-001","2027-02-01","email"));
  s=ops.approve(s,"Q-001",day,"Email approval TEST-1");eq(s.quotes[0].status,"Accepted");eq(s.jobs[0].status,"Awaiting scheduling");eq(s.jobs.length,1);reject(()=>ops.approve(s,"Q-001",day,"again"));
  reject(()=>ops.advance(s,"WO-001",at));reject(()=>ops.invoice(s,"WO-001"));
- s=ops.schedule(s,"WO-001",{scheduledDate:day,technician:"Demo tech",instructions:"Test"});eq(s.jobs[0].status,"Scheduled");reject(()=>ops.time(s,"WO-001",day,1,"early"));
+ s=ops.saveEmployee(s,{name:"Demo tech",role:"Technician",specialisation:"Networking",status:"Active",email:"demo@example.invalid"});eq(s.employees[0].id,"EMP-001");
+ reject(()=>ops.saveEmployee(s,{name:"Bad",role:"Tech",status:"Other"}));
+ s=ops.schedule(s,"WO-001",{scheduledDate:day,technicianId:"EMP-001",instructions:"Test"});eq(s.jobs[0].status,"Scheduled");eq(s.jobs[0].technicianId,"EMP-001");eq(s.jobs[0].technician,"Demo tech");
+ s=ops.saveEmployee(s,{...s.employees[0],name:"Renamed tech",status:"Inactive"},"EMP-001");eq(s.jobs[0].technician,"Demo tech");reject(()=>ops.schedule(s,"WO-001",{scheduledDate:day,technicianId:"EMP-001"}));reject(()=>ops.time(s,"WO-001",day,1,"early"));
  s=ops.advance(s,"WO-001",at);eq(s.jobs[0].status,"In progress");eq(s.jobs[0].startedAt,at);reject(()=>ops.signOff(s,"WO-001",day,"Customer","Ref",""));s=ops.note(s,"WO-001","Test note",at);eq(s.jobs[0].notes.length,1);
  s=ops.time(s,"WO-001",day,"3.5","Installation");eq(s.jobs[0].timeEntries[0].hours,350);reject(()=>ops.time(s,"WO-001",day,21,"too much"));
  s=ops.movement(s,"P-001","Job usage","3","Used on job",at,"WO-001");eq(ops.stock(s,"P-001"),700);eq(s.movements.at(-1).jobId,"WO-001");
