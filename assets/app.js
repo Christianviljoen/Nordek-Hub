@@ -257,13 +257,32 @@
  }
  const quoteFor=j=>state.quotes.find(q=>q.id===j.quoteId);
 
- function customerPreview(q,close){
+ function customerDocument(q,printing=false){
   const v=api.customerView(q),box=node("div",null,"customer-preview"),brand=node("img");
-  brand.src="assets/branding/nordek-logo-letterhead.svg";brand.alt="NORDEK INDUSTRIES";brand.width=240;
-  append(box,brand,node("h2","Quotation "+v.id),node("p","Customer: "+v.customer),node("p",v.description),node("p","Issued: "+(v.issued||"Unknown")+" · Valid until: "+(v.validUntil||"Not set")),v.site?node("p","Site: "+v.site):null,v.reference?node("p","Reference: "+v.reference):null);
-  for(const l of v.lines){const p=node("div",null,"customer-scope-block");append(p,node("h3",l.description),node("p",l.measurement),l.scope.length?append(node("ul"),...l.scope.map(t=>node("li",t))):null,Object.hasOwn(l,"amount")?node("strong",money(l.amount)+" ex GST"):null);box.append(p);}
-  append(box,node("p","Subtotal "+money(v.subtotal)+" · GST "+money(v.gst), "preview-totals"),node("h3","Total "+money(v.total)),v.terms?node("p",v.terms):null);
-  return append(node("div"),node("p","Customer-facing preview only. No internal resource recipe or costs are included in this view. Not a PDF or sent quotation."),box,button("Close",close,"close"));
+  const path=printing?"assets/branding/nordek-logo-pdf.svg":"assets/branding/nordek-logo-letterhead.svg";
+  brand.src=printing?new URL(path,document.baseURI).href:path;brand.alt="NORDEK INDUSTRIES";brand.width=240;
+  append(box,brand,node("h2","Quotation "+v.id),node("p","Customer: "+v.customer),v.contact?node("p","Attention: "+v.contact):null,v.billingAddress?node("p","Billing: "+v.billingAddress):null,node("p",v.description),node("p","Issued: "+(v.issued||"Unknown")+" · Valid until: "+(v.validUntil||"Not set")),v.site?node("p","Site: "+v.site):null,v.reference?node("p","Reference: "+v.reference):null);
+  for(const l of v.lines){const p=node("div",null,"customer-scope-block");append(p,node("h3",l.description),node("p",l.measurement),l.scope.length?append(node("ul"),...l.scope.map(t=>node("li",t))):null,Object.hasOwn(l,"unitPrice")?node("p","Unit rate: "+money(l.unitPrice)+" ex GST"):null,Object.hasOwn(l,"amount")?node("strong",money(l.amount)+" ex GST"):null);box.append(p);}
+  append(box,node("p","Subtotal "+money(v.subtotal)+" · GST "+money(v.gst), "preview-totals"),node("h3","Total "+money(v.total)),v.terms?node("p",v.terms):null,node("p","Fictional demonstration quotation · Not an issued business document","preview-disclaimer"));
+  return box;
+ }
+ function openCustomerPrint(q){
+  // Separate document built only from the whitelisted customer view; no internal
+  // costing DOM, no hidden employee tables, no external transmission.
+  const w=window.open("","_blank");
+  if(!w){msg("Print window blocked. Allow pop-ups for this local review site.",true);return;}
+  try{
+   w.opener=null;w.document.title="NORDEK "+q.id+" quotation preview";w.document.documentElement.lang="en-AU";
+   const style=w.document.createElement("style");
+   style.textContent="*{box-sizing:border-box}body{font:14px system-ui,sans-serif;color:#152638;background:#fff;margin:0}main,.customer-preview{max-width:850px;margin:auto;padding:28px}img{max-width:100%;height:auto}p,li{line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.customer-scope-block{border-bottom:1px solid #cbd5e1;padding:12px 0;break-inside:avoid}.preview-totals{font-weight:600}.preview-disclaimer{font-size:11px;color:#475569}.print-controls{padding:12px;text-align:center;background:#e5edf5}.print-controls button{font:inherit;padding:10px 16px}@page{size:A4;margin:16mm}@media print{.print-controls{display:none}.customer-preview{max-width:none;padding:0}}";
+   w.document.head.append(style);
+   const bar=w.document.createElement("div");bar.className="print-controls";
+   const print=w.document.createElement("button");print.type="button";print.textContent="Print / Save as PDF";print.addEventListener("click",()=>w.print());bar.append(print);
+   w.document.body.replaceChildren(bar,customerDocument(q,true));
+  }catch(e){w.close();msg("Unable to open customer print view: "+e.message,true);}
+ }
+ function customerPreview(q,close){
+  return append(node("div"),node("p","Customer-facing preview only. No internal resource recipe or costs are included in this view. Print view opens a separate customer-only document."),customerDocument(q),actionGroup(button("Open print / PDF view",()=>openCustomerPrint(q),"print"),button("Close",close,"close")));
  }
  function internalEstimate(q){
   const plan=api.quotePlan(q);

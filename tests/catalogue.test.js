@@ -8,7 +8,7 @@ function tests(api,base){
  p=api.previewPackage(s,"PKG-001","1000");eq(p.estimatedCost,35700);eq(p.sale,65000);
  const q={customerId:"C-001",description:"Mow lawn",issued:day,lines:[{packageId:"PKG-001",measurement:"500"}]};
  s=api.saveQuote(s,q);eq(s.quotes[0].total,35750);eq(s.quotes[0].lines.length,1);eq(api.quotePlan(s.quotes[0]).estimatedProfit,11050);eq(api.customerView(s.quotes[0]).lines[0].scope.length,5);
- eq(JSON.stringify(api.customerView(s.quotes[0])).includes("extendedCost"),false);eq(JSON.stringify(api.customerView(s.quotes[0])).includes("21450"),false);
+ eq(JSON.stringify(api.customerView(s.quotes[0])).includes("extendedCost"),false);eq(JSON.stringify(api.customerView(s.quotes[0])).includes("21450"),false);eq(Object.hasOwn(api.customerView(s.quotes[0]).lines[0],"unitPrice"),false);
  s=api.saveResource(s,{...s.resources[0],cost:"60",sale:""},"R-001");
  eq(api.previewPackage(s,"PKG-001","500").estimatedCost,25200);eq(api.quotePlan(s.quotes[0]).estimatedCost,21450);
  s=api.saveQuote(s,{...q,presentation:"Lump sum",lines:[{...q.lines[0],snapshotIndex:0}]},"Q-001");
@@ -24,10 +24,11 @@ function tests(api,base){
  s=api.savePackage(s,{...d,mode:"Markup",rate:"20"},"PKG-002");eq(s.packages[2].revision,2);eq(api.previewPackage(s,"PKG-003","1").sale,31200);
  reject(()=>api.savePackage(s,d,"PKG-002"));
  s=api.savePackage(s,{...d,mode:"Margin",rate:"35"},"PKG-003");eq(api.previewPackage(s,"PKG-004","1").sale,40000);
- s=api.saveQuote(s,{...q,lines:[{packageId:"PKG-004",measurement:"1"},{resourceId:"R-001",description:"Labour",quantity:"2",unitPrice:"120"},{type:"Material",itemId:"P-001",description:"Cable",quantity:"1",unitPrice:"150"}]});eq(s.quotes[1].subtotal,79000);eq(api.quotePlan(s.quotes[1]).estimatedCost,48000);
+ s=api.saveQuote(s,{...q,lines:[{packageId:"PKG-004",measurement:"1"},{resourceId:"R-001",description:"Labour",quantity:"2",unitPrice:"120"},{type:"Material",itemId:"P-001",description:"Cable",quantity:"1",unitPrice:"150"}]});eq(s.quotes[1].subtotal,79000);eq(api.quotePlan(s.quotes[1]).estimatedCost,48000);eq(api.customerView(s.quotes[1]).lines[1].unitPrice,12000);eq(api.customerView(s.quotes[1]).lines[2].unitPrice,15000);
  s=api.send(s,"Q-002",day);s=api.revise(s,"Q-002",day,"New scope");eq(s.quotes[2].lines[0].packageSnapshot.sale,40000);
  eq(api.validate(JSON.parse(JSON.stringify(s))).quotes.length,3);const tampered=JSON.parse(JSON.stringify(s));tampered.quotes[0].lines[0].packageSnapshot.estimatedCost=1;reject(()=>api.validate(tampered));
- const old=base.initial(),oldJson=JSON.stringify(old),up=api.upgrade(old);eq(JSON.stringify(old),oldJson);eq(up.version,3);eq(up.items.length,old.items.length);
+ let old=base.initial();old=base.saveQuote(old,{customerId:"C-001",description:"Old stock-linked quote",issued:day,lines:[{type:"Material",itemId:"P-001",description:"Historical cable",quantity:"2",unitPrice:"100"}]});
+ const oldJson=JSON.stringify(old),up=api.upgrade(old);eq(JSON.stringify(old),oldJson);eq(up.version,3);eq(up.items.length,old.items.length);eq(up.quotes[0].total,old.quotes[0].total);eq(api.quotePlan(up.quotes[0]).requirements[0].sourceId,"P-001");eq(api.quotePlan(up.quotes[0]).estimatedCost,null);
  return n;
 }
 console.log(tests(api,base)+" catalogue assertions passed");

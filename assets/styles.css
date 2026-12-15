@@ -134,3 +134,6 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 .customer-scope-block { border-bottom:1px solid #d9e1e8; padding:var(--space-3) 0; }
 .customer-preview .preview-totals { font-weight:600; margin-top:var(--space-4); }
 @media(max-width:600px){ .package-line,.resource-line,.package-component { grid-template-columns:1fr; } }
+
+.customer-preview p { white-space:pre-wrap; }
+.customer-preview .preview-disclaimer { font-size:.75rem; color:#475569; }

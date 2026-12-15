@@ -61,6 +61,24 @@ function test(){
  click("ops-hub1","New quotation");click("ops-hub1","New quotation");eq(all(get("ops-hub1"),n=>n.tag==="form").length,1);f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Revision test");
  const rlines=all(f,n=>n.className==="quote-line");li=lineInputs(rlines[0]);li[2].value="Material";li[3].value="1";li[4].value="100";li=lineInputs(rlines[1]);li[3].value="1";li[4].value="120";f.submit();eq(state().quotes.length,2);
  click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();click("ops-hub1","Revise");f=firstForm("ops-hub1");set(f,"reference","Scope revised");f.submit();eq(state().quotes[1].status,"Superseded");eq(state().quotes[2].status,"Draft");eq(state().quotes[2].revisesQuoteId,"Q-002");eq(state().jobs.length,1);
+
+ // v0.7 catalogue + customer-visible quotation + operational checklist.
+ eq(state().packages.length,1);eq(state().resources.length,5);
+ click("ops-catalogue","New catalogue item");f=firstForm("ops-catalogue");set(f,"code","LAB-TECH");set(f,"name","Assembly labour");set(f,"unit","hour");set(f,"cost","50");set(f,"sale","100");f.submit();eq(state().resources.length,6);
+ click("ops-catalogue","New BOM / package");f=firstForm("ops-catalogue");set(f,"code","PANEL");set(f,"name","Panel assembly");set(f,"kind","BOM");set(f,"unit","each");set(f,"mode","Fixed");set(f,"rate","500");set(f,"scope","Build control panel\nTest panel");
+ let comp=all(f,n=>n.className==="package-component")[0];set(comp,"sourceId","P-001");set(comp,"quantity","2");f.submit();eq(state().packages.length,2);
+ click("ops-hub1","New package quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Lawn example");
+ let pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"packageId","PKG-001");set(pkg,"measurement","500");f.submit();
+ eq(state().quotes[3].total,35750);eq(state().quotes[3].lines.length,1);eq(ops.quotePlan(state().quotes[3]).estimatedCost,21450);
+ click("ops-hub1","Customer preview");let preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];
+ eq(txt(preview).includes("Complete Lawn Maintenance"),true);eq(txt(preview).includes("Edging along paths"),true);eq(txt(preview).includes("$325.00"),true);eq(txt(preview).includes("$214.50"),false);eq(txt(preview).includes("Grounds labour"),false);eq(txt(preview).includes("$357.50"),true);click("ops-hub1","Close");
+ click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();eq(state().jobs.length,1);
+ click("ops-hub1","Customer approval");f=firstForm("ops-hub1");set(f,"reference","Lawn approval");f.submit();eq(state().jobs.length,2);eq(state().jobs[1].status,"Awaiting scheduling");
+ click("ops-hub2","Schedule");f=firstForm("ops-hub2");set(f,"technicianId","EMP-001");f.submit();click("ops-field0","Start");eq(state().jobs[1].status,"In progress");
+ click("ops-field0","Open");eq(txt(get("ops-field0")).includes("Scope checklist"),true);click("ops-field0","Mark done");eq(state().jobs[1].taskProgress[0].done,true);click("ops-field0","Reopen task");eq(state().jobs[1].taskProgress[0].done,false);click("ops-field0","Close");
+ click("ops-hub1","New package quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","BOM and separate labour");set(f,"presentation","Lump sum");pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"packageId","PKG-002");set(pkg,"measurement","1");
+ const addResourceButton=all(f,n=>n.tag==="button"&&txt(n)==="Add catalogue item")[0];addResourceButton.click();const res=all(f,n=>n.className==="resource-line")[0];set(res,"resourceId","R-006");set(res,"description","Extra labour");set(res,"quantity","2");set(res,"unitPrice","100");f.submit();eq(state().quotes[4].subtotal,70000);eq(state().quotes[4].lines.length,2);eq(ops.quotePlan(state().quotes[4]).estimatedCost,30000);
+ click("ops-hub1","Customer preview");preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];eq(txt(preview).includes("Build control panel"),true);eq(txt(preview).includes("$500.00"),false);eq(txt(preview).includes("$200.00"),false);eq(txt(preview).includes("$770.00"),true);click("ops-hub1","Close");
  const pictures=Object.values(ids).flatMap(n=>all(n,x=>x.tag==="img"));const catalog=JSON.parse(fs.readFileSync(path.join(__dirname,"..","assets/manifest.json"),"utf8"));const paths=new Set(Object.values(catalog.icons.actions).map(i=>i.path));eq(pictures.length>0,true);eq(pictures.every(p=>paths.has(p.src)),true);
  const saved=stored["nordek.demo.v3"];fail=true;click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","No save");f.submit();eq(stored["nordek.demo.v3"],saved);eq(get("demo-message").textContent,"Not saved: quota");fail=false;
  events.storage({key:"nordek.demo.v3"});eq(get("summary-invoices").textContent,"1");stored["nordek.demo.v3"]="invalid";events.storage({key:"nordek.demo.v3"});eq(get("summary-invoices").textContent,"—");eq(stored["nordek.demo.v1"],old);eq(stored["nordek.demo.v3"],"invalid");

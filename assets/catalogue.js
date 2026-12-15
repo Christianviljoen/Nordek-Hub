@@ -125,8 +125,8 @@ function catalogueFactory(base){
   return {tasks,requirements,knownCost,estimatedCost,estimatedProfit:estimatedCost===null?null:q.subtotal-estimatedCost,estimatedMargin:estimatedCost===null||q.subtotal===0?null:(q.subtotal-estimatedCost)/q.subtotal*100};
  }
  function customerView(q){
-  const lines=q.lines.map(l=>l.packageSnapshot?{description:l.packageSnapshot.definition.name,measurement:String(l.packageSnapshot.measurement/100)+" "+l.packageSnapshot.definition.unit,scope:[...l.packageSnapshot.definition.scope],amount:l.total}:{description:l.description,measurement:String(l.quantity/100)+" "+(l.resourceSnapshot?.unit??(l.type==="Labour"?"hour":"unit")),scope:[],amount:l.total});
-  return {id:q.id,customer:q.customerSnapshot.name,description:q.description,site:q.siteAddress,issued:q.issued,validUntil:q.validUntil,reference:q.reference,terms:q.terms,presentation:q.presentation??"Grouped",lines:lines.map(l=>q.presentation==="Lump sum"?{description:l.description,measurement:l.measurement,scope:l.scope}:l),subtotal:q.subtotal,gst:q.gst,total:q.total};
+  const lines=q.lines.map(l=>l.packageSnapshot?{description:l.packageSnapshot.definition.name,measurement:String(l.packageSnapshot.measurement/100)+" "+l.packageSnapshot.definition.unit,scope:[...l.packageSnapshot.definition.scope],amount:l.total}:{description:l.description,measurement:String(l.quantity/100)+" "+(l.resourceSnapshot?.unit??(l.type==="Labour"?"hour":"unit")),scope:[],unitPrice:l.unitPrice,amount:l.total});
+  return {id:q.id,customer:q.customerSnapshot.name,contact:q.customerSnapshot.contact,billingAddress:q.customerSnapshot.billingAddress,description:q.description,site:q.siteAddress,issued:q.issued,validUntil:q.validUntil,reference:q.reference,terms:q.terms,presentation:q.presentation??"Grouped",lines:lines.map(l=>q.presentation==="Lump sum"?{description:l.description,measurement:l.measurement,scope:l.scope}:l),subtotal:q.subtotal,gst:q.gst,total:q.total};
  }
  function approve(s,qid,on,reference){
   const next=base.approve(s,qid,on,reference),j=next.jobs.at(-1);
@@ -153,7 +153,10 @@ function catalogueFactory(base){
  function upgrade(old){
   req(old&&old.version===2,"Expected v2 demonstration data.");
   const validated=base.validate(old);
-  return validate(seed({...validated,version:3,resources:[],packages:[]}));
+  // Old stock-linked quotes have no historical cost snapshot. Preserve the existing
+  // stock link and quantity; identify historical cost as unknown, never today's cost.
+  const quotes=validated.quotes.map(q=>({...q,lines:q.lines.map(l=>l.itemId&&!l.resourceSnapshot?{...l,resourceSnapshot:{...source(validated,l.itemId),name:l.description.slice(0,160),cost:null,sale:null}}:l)}));
+  return validate(seed({...validated,quotes,version:3,resources:[],packages:[]}));
  }
  const migrate=old=>upgrade(base.migrate(old)),initial=()=>upgrade(base.initial());
  function validateSource(r){
@@ -185,7 +188,7 @@ function catalogueFactory(base){
      const rebuilt=calcPackage(def,p.measurement,p.components.map(({sourceId,name,code,type,unit,cost,sale})=>({sourceId,name,code,type,unit,cost,sale})));
      req(same(rebuilt,p)&&l.type==="Service"&&l.itemId===null&&l.quantity===100&&l.description===def.name&&l.unitPrice===p.sale&&l.total===p.sale&&!l.resourceSnapshot,"Invalid package quote line.");
     }
-    if(l.resourceSnapshot){const r=l.resourceSnapshot;validateSource(r);source(s,r.sourceId,false);req(r.type==="Stock item"?l.itemId===r.sourceId:l.itemId===null,"Invalid quote resource link.");}
+    if(l.resourceSnapshot){const r=l.resourceSnapshot;validateSource(r);const current=source(s,r.sourceId,false);req((current.type==="Stock item")===(r.type==="Stock item"),"Invalid quote resource category.");req(r.type==="Stock item"?l.itemId===r.sourceId:l.itemId===null,"Invalid quote resource link.");}
    }
   }
   for(const j of s.jobs){
