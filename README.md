@@ -1,51 +1,50 @@
-# NORDEK HUB v0.5 candidate — application foundation
+# NORDEK HUB v0.6 candidate — connected operations
 
-Static GitHub Pages-compatible prototype. Fictional data only. No authentication, authorization, backend, secure storage, real transactions or industrial hardware connectivity.
+Development demonstration only. Use fictional data. No secure authentication, trusted API, production database, live transactions, real email/order sending or real PLC connectivity.
 
-## Run locally
-On Windows, install Python 3 and double-click `Start-NORDEK-HUB.bat`. It opens http://127.0.0.1:8765/ and runs a loopback-only server. Keep the console open. Browser demo records are tied to this exact origin; keep using the same URL and browser profile.
+## Windows review
+Open a separate worktree of `dev/v0.6-operations` and double-click `Start-NORDEK-HUB.bat` (Python 3 required). The default is http://127.0.0.1:8767/. Keep the terminal open. `NORDEK_PORT` may override the port; `NORDEK_NO_BROWSER=1` disables browser opening. Use the same browser profile and origin for persistence. Do not use a generic HTTP server on an untrusted network.
 
-Alternative: `python3 -m http.server 8000` then open http://localhost:8000. No runtime dependencies or build step. For an isolated candidate, set `NORDEK_PORT=8766` in the launching shell; this creates a different browser storage origin. `NORDEK_NO_BROWSER=1` disables automatic browser opening. Do not use the generic HTTP server on an untrusted network.
+The v0.4 and v0.5 installations and Git branches are preserved. The v0.6 default origin is deliberately isolated.
+
+## What to test
+- Customers: add, find and edit customer/company, contact, ABN, billing and site address, notes.
+- Quotations: draft with multiple material/labour/service lines, catalogue price suggestions, calculated totals, terms and dates. Mark externally sent; record customer approval evidence or decline. A sent quote can be superseded by a linked revised draft. Approved quotes are locked.
+- Work orders: only a recorded customer go-ahead creates a new work order. Schedule and optionally assign an active employee, start, log labour/notes/parts, complete with a summary and record external acknowledgement. Create one invoice draft at the approved quote value.
+- Inventory: create/edit SKU, cost/sell price, unit, location, preferred supplier and reorder level. Stock changes via receipts/issues/adjustments or job usage. No negative balances.
+- Purchasing: supplier register, draft PO, mark externally ordered, partial/final goods receipts, outstanding quantities and stock movement history. Receipts retain order cost; item master cost is not silently changed.
+- Employees, Fleet and Equipment: registers, linked assignments and asset service history. No payroll, licensing, roadworthiness or safety certification.
+- Executive: quote pipeline, stock cost summary, workload and record counts derived from the same records. No fictitious recognised revenue/profit.
+- Navigation, approved logos/icons, HMI simulation and 53 routes remain. Remaining placeholders are deliberate.
 
 ## Tests
-Run from the candidate root with Node 18+ and Python 3:
-
+From the candidate root (Node 18+ and Python 3, no package install):
 ```text
 node tests/core.test.js
+node tests/operations.test.js
+node tests/procurement.test.js
+node tests/assets.test.js
 node tests/foundation.test.js
 node tests/navigation.test.js
 node tests/app.test.js
 python -m unittest discover -s tests -p test_server.py -v
 ```
-The JavaScript tests include mocked DOM interactions, not a real browser. The Python tests use disposable fictional files, not your runtime data. Visual and Windows acceptance remain required.
 
-`node tests/foundation.test.js` verifies the official asset references and navigation structure. 
+Candidate evidence: 235 JavaScript assertions in the isolated JS runtime, plus static foundation checks; eight Linux loopback HTTP tests with disposable fixtures. The UI tests use a mocked DOM, not a browser. Actual Windows, browser and visual acceptance remain required.
 
-`node tests/core.test.js` (Node 18+). Covers quote arithmetic, validation, linked records, duplicate prevention, job lifecycle and invoice drafts.
-
-## Manual browser acceptance checklist (not yet executed)
-0. Check the candidate banner, official header logo, portal icons, active navigation and home overview. Test desktop, tablet and narrow phone. Home counts must reflect the current browser's demo state.
-1. Create a fictional customer in HUB.
-2. Save a quote for that customer. 450 materials + 4 hours × 120 = 930 ex GST, 1,023 incl GST.
-3. Accept the quote; verify the same work order appears in FIELD.
-4. Start and complete the job; verify HUB status updates.
-5. Create one invoice draft; verify both portals show it and cannot create a duplicate.
-6. Reload; verify records persist. Test another tab. Simultaneous writes are not supported.
-7. Verify HMI start/stop/reset and linked illustrative ladder logic. No physical equipment.
-8. Check narrow viewport and keyboard navigation.
+## Storage and compatibility
+Version 2 data is stored in `nordek.demo.v2`. If no v2 record exists at that origin, existing valid `nordek.demo.v1` data is mapped in memory; the original key is never overwritten. The first successful mutation saves v2 separately. Existing v1 jobs/invoices retain identifiers and values; old accepted quotes are labelled legacy because approval evidence is unavailable. Existing unscheduled v1 jobs enter the scheduling queue. A different port has a different browser origin; old records do not automatically move between ports. No backup/import or concurrent-write guarantees. Use fictional records only.
 
 ## Structure
-- assets/manifest.json, branding/, icons/: unmodified official asset library from main
-- assets/navigation.js: shared hash navigation, active portal and safe fallback
-- serve.py: exact manifest-based local static allowlist
-- index.html: existing navigation and views
-- assets/styles.css: styling
-- assets/core.js: pure business rules and versioned state validation
-- assets/app.js: browser UI and local persistence
-- assets/simulation.js: existing isolated HMI simulation
-- tests/core.test.js: dependency-free tests
+- `index.html`: shared shell and route containers
+- `assets/styles.css`: shared visual tokens and form/table components
+- `assets/core.js`: unchanged legacy rules and validation
+- `assets/operations.js`: current record rules, relationships, validation, compatibility
+- `assets/app.js`: forms, shared views, browser persistence
+- `assets/navigation.js`, `assets/simulation.js`: unchanged from v0.5
+- `assets/manifest.json`, `assets/icons/`, `assets/branding/`: unchanged official library
+- `serve.py`: loopback static delivery
+- `tests/`: dependency-free domain and mocked UI tests; HTTP server regression tests
 
-## Limits and next steps
-One browser profile, local demo records, no concurrency guarantees, no edits/deletes, no user roles, no real customer data. Invoice drafts use the quote total, not actual labour/parts. GST is a fixed illustrative 10%, not tax compliance. Inventory and executive metrics are still illustrative; other planned modules remain placeholders. No actual PLC connectivity. Branch selection removed because it did not filter data.
-
-Next: decide database and hosting, authenticated roles and authorization, server-side validation and transactional numbering, customer record editing, job assignment, actual time/parts, stock transactions, audit trails, backups and tested accounting integration. Keep business and control systems isolated.
+## Limits / next decisions
+Fictional browser-local records; no trusted authorization, database, audit identities, backup/restore, concurrent transactions or customer data. Single default contact/site per customer; multi-site contacts and addresses, quote PDF/email, discounts/variations, barcode hardware, stock locations/transfers, actual billing/reconciliation, permission matrix, secure attachments, compliance and advanced industrial control are not implemented. Forms and tables need real visual acceptance and realistic-volume performance checks. No production approval implied. Review the v0.6 handover before merging. The complete local standards pack remains separate and must be consolidated without overwriting local edits.
