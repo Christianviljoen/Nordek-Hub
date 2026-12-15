@@ -15,6 +15,9 @@ function tests(api,base){
  eq(api.previewPackage(s,"PKG-001","500").estimatedCost,25200);eq(api.quotePlan(s.quotes[0]).estimatedCost,21450);
  s=api.saveQuote(s,{...q,presentation:"Lump sum",lines:[{...q.lines[0],snapshotIndex:0}]},"Q-001");
  eq(api.quotePlan(s.quotes[0]).estimatedCost,21450);eq(Object.hasOwn(api.customerView(s.quotes[0]).lines[0],"amount"),false);
+ reject(()=>api.saveQuote(s,{...q,lines:[{...q.lines[0],snapshotIndex:0,sellingOverride:"300"}]},"Q-001"));
+ const discounted=api.saveQuote(s,{...q,lines:[{...q.lines[0],snapshotIndex:0,sellingOverride:"300",overrideReason:"Agreed discount"}]},"Q-001");
+ eq(discounted.quotes[0].total,33000);eq(discounted.quotes[0].lines[0].packageSnapshot.sale,32500);eq(api.quotePlan(discounted.quotes[0]).estimatedProfit,8550);eq(api.validate(discounted).quotes[0].lines[0].packageOverride.reason,"Agreed discount");eq(JSON.stringify(api.customerView(discounted.quotes[0])).includes("Agreed discount"),false);
  s=api.send(s,"Q-001",day);s=api.approve(s,"Q-001",day,"Customer demo");eq(s.jobs.length,1);eq(api.stock(s,"P-001"),800);
  reject(()=>api.setTask(s,"WO-001","1.1",true,at));
  s=api.schedule(s,"WO-001",{scheduledDate:day,technician:"Demo"});s=api.advance(s,"WO-001",at);s=api.setTask(s,"WO-001","1.1",true,at);eq(s.jobs[0].taskProgress[0].done,true);

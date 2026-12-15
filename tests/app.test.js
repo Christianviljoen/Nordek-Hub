@@ -93,6 +93,10 @@ function test(){
  events.storage({key:"nordek.demo.v3"});eq(get("summary-invoices").textContent,"1");stored["nordek.demo.v3"]="invalid";events.storage({key:"nordek.demo.v3"});eq(get("summary-invoices").textContent,"—");eq(stored["nordek.demo.v1"],old);eq(stored["nordek.demo.v3"],"invalid");
  const prior=require("../assets/operations.js");let v2=prior.initial();v2=prior.saveCustomer(v2,{name:"Prior fictional client"});const v2json=JSON.stringify(v2);stored["nordek.demo.v2"]=v2json;delete stored["nordek.demo.v3"];events.storage({key:"nordek.demo.v3"});
  eq(get("summary-customers").textContent,"2");eq(stored["nordek.demo.v3"],undefined);click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","Catalogue upgrade client");f.submit();eq(state().version,3);eq(state().customers.length,3);eq(stored["nordek.demo.v2"],v2json);eq(stored["nordek.demo.v1"],old);
+ click("ops-hub1","New package quotation");f=firstForm("ops-hub1");set(f,"customerId","C-001");set(f,"description","Negotiated lawn service");
+ pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"sellingOverride","300");f.submit();eq(state().quotes.length,0);
+ set(pkg,"overrideReason","Customer discount");f.submit();eq(state().quotes[0].total,33000);eq(state().quotes[0].lines[0].packageSnapshot.sale,32500);
+ click("ops-hub1","Customer preview");preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];eq(txt(preview).includes("$300.00"),true);eq(txt(preview).includes("Customer discount"),false);click("ops-hub1","Close");
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");

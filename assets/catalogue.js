@@ -101,7 +101,8 @@ function catalogueFactory(base){
    const old=existing&&Number.isInteger(l.snapshotIndex)?existing.lines[l.snapshotIndex]:null;
    if(l.packageId){
     const pack=previewPackage(s,l.packageId,l.measurement,old?.packageSnapshot);
-    return {input:{type:"Service",itemId:"",description:pack.definition.name,quantity:"1",unitPrice:String(pack.sale/100)},meta:{packageSnapshot:pack}};
+    const packageOverride=l.sellingOverride==null||l.sellingOverride===""?null:{amount:base.amount(l.sellingOverride),reason:str(l.overrideReason??"",200,true)};
+    return {input:{type:"Service",itemId:"",description:pack.definition.name,quantity:"1",unitPrice:String((packageOverride?.amount??pack.sale)/100)},meta:{packageSnapshot:pack,packageOverride}};
    }
    if(l.resourceId){
     const r=singleSnapshot(s,l.resourceId,old?.resourceSnapshot);
@@ -229,8 +230,11 @@ function catalogueFactory(base){
      req(same(def,p.definition)&&validNum(p.measurement,1000000)&&p.measurement>0,"Invalid package snapshot definition.");
      p.components.forEach(validateSource);
      const rebuilt=calcPackage(def,p.measurement,p.components.map(({sourceId,name,code,type,unit,cost,sale})=>({sourceId,name,code,type,unit,cost,sale})));
-     req(same(rebuilt,p)&&l.type==="Service"&&l.itemId===null&&l.quantity===100&&l.description===def.name&&l.unitPrice===p.sale&&l.total===p.sale&&!l.resourceSnapshot,"Invalid package quote line.");
+     if(l.packageOverride!=null){req(validNum(l.packageOverride.amount),"Invalid package price override.");str(l.packageOverride.reason,200,true);}
+     const selling=l.packageOverride?.amount??p.sale;
+     req(same(rebuilt,p)&&l.type==="Service"&&l.itemId===null&&l.quantity===100&&l.description===def.name&&l.unitPrice===selling&&l.total===selling&&!l.resourceSnapshot,"Invalid package quote line.");
     }
+    if(l.packageOverride!=null)req(Boolean(l.packageSnapshot),"Package price override requires a package line.");
     if(l.resourceSnapshot){const r=l.resourceSnapshot;validateSource(r);const current=source(s,r.sourceId,false);req((current.type==="Stock item")===(r.type==="Stock item"),"Invalid quote resource category.");req(r.type==="Stock item"?l.itemId===r.sourceId:l.itemId===null,"Invalid quote resource link.");}
    }
   }

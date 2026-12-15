@@ -206,7 +206,8 @@
     let known=0,unknown=false;
     const subtotals=lines.map(rec=>{
      const l=rec.read(),old=q?.lines[l.snapshotIndex];
-     if(l.packageId){const p=api.previewPackage(state,l.packageId,l.measurement,old?.packageSnapshot);known+=p.knownCost;if(p.estimatedCost===null)unknown=true;rec.feedback.textContent=p.definition.name+" · "+units(p.measurement)+" "+p.definition.unit+" · Package price "+money(p.sale)+" · Estimated cost "+(p.estimatedCost===null?"Incomplete":money(p.estimatedCost));return {total:p.sale};}
+     if(l.packageId){const p=api.previewPackage(state,l.packageId,l.measurement,old?.packageSnapshot);known+=p.knownCost;if(p.estimatedCost===null)unknown=true;const selling=l.sellingOverride===""?p.sale:api.amount(l.sellingOverride);
+      rec.feedback.textContent=p.definition.name+" · "+units(p.measurement)+" "+p.definition.unit+" · Catalogue price "+money(p.sale)+" · Quoted price "+money(selling)+" · Estimated cost "+(p.estimatedCost===null?"Incomplete":money(p.estimatedCost));return {total:selling};}
      const qty=api.amount(l.quantity,10000),price=api.amount(l.unitPrice),sourceId=l.resourceId||l.itemId;
      const r=sourceId?(old?.resourceSnapshot?.sourceId===sourceId?old.resourceSnapshot:api.source(state,sourceId)):null;
      if(r?.cost==null)unknown=true;else known+=Math.round(qty*r.cost/100);
@@ -235,9 +236,9 @@
   function addPackage(l={},index){
    const entry=node("div",null,"package-line"),old=l.packageSnapshot,versions=state.packages.filter(p=>api.latest(state,p)||p.id===old?.definition.id);
    const first=state.packages.find(p=>p.id===old?.definition.id)||versions[0];
-   const controls={packageId:lineControl(entry,{name:"packageId",label:"BOM / service package",required:true,options:[["","Select package"],...versions.map(p=>[p.id,p.name+" · rev "+p.revision+" ("+p.unit+")"])],value:first?.id||""}),measurement:lineControl(entry,{name:"measurement",label:"Measured quantity (see package unit)",type:"number",required:true,min:"0.01",max:"10000",value:old?units(old.measurement):first?units(first.baseMeasure):"1"})};
+   const controls={packageId:lineControl(entry,{name:"packageId",label:"BOM / service package",required:true,options:[["","Select package"],...versions.map(p=>[p.id,p.name+" · rev "+p.revision+" ("+p.unit+")"])],value:first?.id||""}),measurement:lineControl(entry,{name:"measurement",label:"Measured quantity (see package unit)",type:"number",required:true,min:"0.01",max:"10000",value:old?units(old.measurement):first?units(first.baseMeasure):"1"}),sellingOverride:lineControl(entry,{name:"sellingOverride",label:"Override package price ex GST ($), optional",type:"number",value:fieldMoney(l.packageOverride?.amount)}),overrideReason:lineControl(entry,{name:"overrideReason",label:"Internal reason for price override",maxLength:200,value:l.packageOverride?.reason||""})};
    const feedback=node("p",null,"component-cost");entry.append(feedback);
-   controls.packageId.addEventListener("change",()=>{const p=state.packages.find(x=>x.id===controls.packageId.value);if(p)controls.measurement.value=units(p.baseMeasure);update();});
+   controls.packageId.addEventListener("change",()=>{const p=state.packages.find(x=>x.id===controls.packageId.value);if(p)controls.measurement.value=units(p.baseMeasure);controls.sellingOverride.value="";controls.overrideReason.value="";update();});
    record(entry,controls,{snapshotIndex:index},feedback);
   }
   function addResource(l={},index){
@@ -286,7 +287,7 @@
  }
  function internalEstimate(q){
   const plan=api.quotePlan(q);
-  return panel("Internal estimated cost (not customer-facing)",node("p","Estimated cost "+(plan.estimatedCost===null?"Incomplete; known "+money(plan.knownCost):money(plan.estimatedCost))+" · Gross profit estimate "+(plan.estimatedProfit===null?"Unknown":money(plan.estimatedProfit))+" · Margin "+(plan.estimatedMargin===null?"Unknown":plan.estimatedMargin.toFixed(1)+"%")),table("Resource requirement estimate",["Line","Resource","Type","Quantity","Unit cost","Estimated cost"],plan.requirements.map(r=>row([r.line,r.name,r.type,units(r.quantity)+" "+r.unit,money(r.unitCost),money(r.extendedCost)]))));
+  return panel("Internal estimated cost (not customer-facing)",...q.lines.filter(l=>l.packageOverride).map(l=>node("p","Package price override: "+l.description+" · Catalogue "+money(l.packageSnapshot.sale)+" → Quoted "+money(l.total)+" · "+l.packageOverride.reason)),node("p","Estimated cost "+(plan.estimatedCost===null?"Incomplete; known "+money(plan.knownCost):money(plan.estimatedCost))+" · Gross profit estimate "+(plan.estimatedProfit===null?"Unknown":money(plan.estimatedProfit))+" · Margin "+(plan.estimatedMargin===null?"Unknown":plan.estimatedMargin.toFixed(1)+"%")),table("Resource requirement estimate",["Line","Resource","Type","Quantity","Unit cost","Estimated cost"],plan.requirements.map(r=>row([r.line,r.name,r.type,units(r.quantity)+" "+r.unit,money(r.unitCost),money(r.extendedCost)]))));
  }
  function quoteDetail(q){
   const box=node("div"),c=q.customerSnapshot;
