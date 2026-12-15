@@ -17,6 +17,7 @@ function workforceFactory(base){
   const e=activeEmployee(s,v.technicianId),d=day(v.scheduledDate),t=slot(v);checkReservation(s,jid,e.id,d,t.startTime,t.endTime);
   const next=base.schedule(s,jid,v),j=find(next.jobs,jid);return replace(next,"jobs",jid,{...j,...t});
  }
+ function releaseSchedule(s,jid,reason){const j=find(s.jobs,jid);req(j.status==="Scheduled","Only a scheduled job can be returned to the queue.");const history=j.bookingHistory??[];return replace(s,"jobs",jid,{...j,status:"Awaiting scheduling",scheduledDate:"",technician:"",technicianId:null,startTime:undefined,endTime:undefined,bookingHistory:[...history,{date:j.scheduledDate,start:j.startTime??"",end:j.endTime??"",employee:j.technician,reason:str(reason,200,true)}]})}
  function block(s,v){const e=activeEmployee(s,v.employeeId),on=day(v.on),t=slot(v);
   checkReservation(s,"",e.id,on,t.startTime,t.endTime);
   return add(s,"unavailability",{id:id("BL",s.unavailability),employeeId:e.id,on,...t,reason:str(v.reason,160,true)});
@@ -116,7 +117,7 @@ function workforceFactory(base){
   const refs=new Set();for(const i of s.invoices)if(i.myob){const ref=str(i.myob.reference,100,true).toLowerCase();req(!refs.has(ref),"Duplicate MYOB reference.");refs.add(ref);day(i.myob.on)}
   saveSettings(s,s.settings);return s;
  }
- return {...base,initial:()=>upgrade(base.initial()),migrate:v=>upgrade(base.migrate(v)),upgrade,upgradeV2:v=>upgrade(base.upgrade(v)),validate,schedule,block,removeBlock,shiftEvent,shiftMinutes,reviewShift,trip,fuel,saveAsset,project,linkProject,revise,doc,compliance,saveSettings,billing,recordMYOB,setMYOBQuote,period,linkTypes};
+ return {...base,initial:()=>upgrade(base.initial()),migrate:v=>upgrade(base.migrate(v)),upgrade,upgradeV2:v=>upgrade(base.upgrade(v)),validate,schedule,releaseSchedule,block,removeBlock,shiftEvent,shiftMinutes,reviewShift,trip,fuel,saveAsset,project,linkProject,revise,doc,compliance,saveSettings,billing,recordMYOB,setMYOBQuote,period,linkTypes};
 }
 const NordekWorkforce=workforceFactory(typeof module!=="undefined"&&module.exports?require("./catalogue.js"):NordekCatalogue);
 if(typeof module!=="undefined")module.exports=NordekWorkforce;
