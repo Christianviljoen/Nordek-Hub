@@ -127,15 +127,15 @@ function test(){
  f=flowForm("customerId");set(f,"customerId","C-001");set(f,"site","Fictional visit site");f.submit();eq(state().visits.length,1);
  f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Unresolved demo issue");set(f,"result","Hold");f.submit();eq(ops.phase(state(),state().visits[0]),"Safety review");eq(flowForm("description"),undefined);
  f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Fictional review recorded");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Before evidence");
- f=flowForm("caption");set(f,"caption","Before demo");set(f,"reference","BEFORE-1");f.submit();eq(state().visits[0].prePhotos.length,1);eq(ops.phase(state(),state().visits[0]),"Quotation");
- f=flowForm("description");set(f,"description","Guided stock job");line=all(f,n=>n.className==="quote-line")[0];set(line,"itemId","P-001");set(line,"description","Demo material");set(line,"quantity","2");set(line,"unitPrice","100");f.submit();eq(ops.phase(state(),state().visits[0]),"Present quotation");eq(state().visits[0].prePhotos.length,0);
+ f=flowForm("caption");set(f,"caption","Before demo");set(f,"visibility","Quotation");set(f,"reference","BEFORE-1");f.submit();eq(state().visits[0].prePhotos.length,1);eq(ops.phase(state(),state().visits[0]),"Quotation");
+ f=flowForm("description");set(f,"description","Guided stock job");line=all(f,n=>n.className==="quote-line")[0];set(line,"itemId","P-001");set(line,"description","Demo material");set(line,"quantity","2");set(line,"unitPrice","100");f.submit();eq(ops.phase(state(),state().visits[0]),"Present quotation");eq(state().visits[0].prePhotos.length,0);eq(all(get("ops-flow"),n=>n.className==="customer-preview").some(n=>txt(n).includes("BEFORE-1")),true);
  click("ops-flow","Present quotation");f=flowForm("po");set(f,"name","Demo customer");set(f,"po","CPO-DEMO");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Reserve materials");
  const stockBefore=ops.stock(state(),"P-001");click("ops-flow","Reserve planned materials");eq(ops.stock(state(),"P-001"),stockBefore);eq(ops.held(state(),"P-001"),200);
  f=flowForm("start");set(f,"start","10:00");set(f,"end","11:00");f.submit();eq(ops.phase(state(),state().visits[0]),"Work and completion");
  f=flowForm("itemId");set(f,"quantity","1");f.submit();eq(ops.stock(state(),"P-001"),stockBefore-100);eq(ops.held(state(),"P-001"),100);
  f=flowForm("hours");set(f,"hours","1");set(f,"detail","Demo work done");f.submit();eq(state().jobs.at(-1).timeEntries.length,1);
- f=flowForm("caption");set(f,"stage","After");set(f,"caption","After demo");set(f,"reference","AFTER-1");f.submit();
- f=flowForm("reconcile");set(f,"summary","Demo complete");set(f,"name","Demo customer");set(f,"confirm","yes");set(f,"reconcile","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Completed");eq(ops.held(state(),"P-001"),0);eq(state().invoices.at(-1).myobHandoff.status,"Prepared locally");
+ f=flowForm("caption");set(f,"stage","After");set(f,"caption","After demo");set(f,"visibility","Invoice");set(f,"reference","AFTER-1");f.submit();
+ f=flowForm("reconcile");set(f,"summary","Demo complete");set(f,"name","Demo customer");set(f,"confirm","yes");set(f,"reconcile","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Completed");eq(ops.held(state(),"P-001"),0);eq(state().invoices.at(-1).myobHandoff.status,"Prepared locally");eq(ops.myobPayload(state(),state().jobs.at(-1).id).evidence.length,1);
  click("ops-flow","Clock out & prepare Admin summary");eq(state().shifts[0].summary.visits[0].customerPO,"CPO-DEMO");eq(state().shifts[0].summary.items[0].used,100);click("ops-shift-summary","View Admin summary");eq(txt(get("ops-shift-summary")).includes("CPO-DEMO"),true);eq(all(get("ops-shift-summary"),n=>n.tag==="textarea")[0].value.includes("draft – not sent"),true);
  return count;
 }
