@@ -30,7 +30,7 @@ node tests/app.test.js
 python -m unittest discover -s tests -p test_server.py -v
 ```
 
-Candidate evidence: 232 JavaScript assertions in the isolated JS runtime, plus static foundation checks; eight Linux loopback HTTP tests with disposable fixtures. The UI tests use a mocked DOM, not a browser. Actual Windows, browser and visual acceptance remain required.
+Candidate evidence: 235 JavaScript assertions in the isolated JS runtime, plus static foundation checks; eight Linux loopback HTTP tests with disposable fixtures. The UI tests use a mocked DOM, not a browser. Actual Windows, browser and visual acceptance remain required.
 
 ## Storage and compatibility
 Version 2 data is stored in `nordek.demo.v2`. If no v2 record exists at that origin, existing valid `nordek.demo.v1` data is mapped in memory; the original key is never overwritten. The first successful mutation saves v2 separately. Existing v1 jobs/invoices retain identifiers and values; old accepted quotes are labelled legacy because approval evidence is unavailable. Existing unscheduled v1 jobs enter the scheduling queue. A different port has a different browser origin; old records do not automatically move between ports. No backup/import or concurrent-write guarantees. Use fictional records only.

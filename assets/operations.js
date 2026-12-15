@@ -330,9 +330,9 @@ function operationsFactory(legacy){
   const accepted=new Set();
   for(const j of s.jobs){const q=find(s.quotes,j.quoteId);requireTrue(q.status==="Accepted"&&!accepted.has(q.id)&&jobStates.includes(j.status)&&typeof j.legacy==="boolean","Invalid work order.");accepted.add(q.id);
    requireTrue(Array.isArray(j.notes)&&Array.isArray(j.timeEntries),"Invalid job details.");
-   if(j.scheduledDate){date(j.scheduledDate);str(j.technician,160,true);}
-   if(j.technicianId)find(s.employees,j.technicianId);
+   if(j.scheduledDate){date(j.scheduledDate);str(j.technician,160,true);requireTrue(!q.approval||j.scheduledDate>=q.approval.on,"Schedule cannot precede approval.");}
    else requireTrue(j.status==="Awaiting scheduling"||j.legacy,"Schedule required.");
+   if(j.technicianId)find(s.employees,j.technicianId);
    str(j.instructions,1000);
    if(j.startedAt!=null){timestamp(j.startedAt);requireTrue(["In progress","Completed"].includes(j.status),"Unexpected job start.");}
    if(j.completion!=null){requireTrue(j.status==="Completed"&&date(j.completion.on)>=(q.approval?.on||""),"Invalid job completion.");str(j.completion.summary,1000,true);}
