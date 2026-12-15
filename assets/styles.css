@@ -143,3 +143,5 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 .photo-capture-tools{display:grid;gap:10px;margin:16px 0}.camera-preview img{display:block;max-width:100%;max-height:360px;object-fit:contain;border-radius:var(--radius)}.photo-capture-tools .error:empty,.camera-preview:empty{display:none}
 
 .flow-steps{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.flow-steps span{padding:8px 12px;border:1px solid var(--color-border);border-radius:var(--radius);color:var(--color-muted)}.flow-steps .flow-current{border-color:var(--color-brand);color:var(--color-text);font-weight:700}
+
+.signature-pad{display:grid;gap:8px;margin:16px 0}.signature-pad canvas{display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--color-border);border-radius:var(--radius);touch-action:none}.signature-pad button{justify-self:start}

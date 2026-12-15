@@ -575,6 +575,27 @@
    r.append(panel(category+" references",node("p",desc),node("p",j?"Selected work order: "+j.id:"All fictional references; open a job card first to filter by job."),link("My jobs","field0")),documentList(items,category+" register"));returnJob(r);
   }
  }
+function signaturePad(label,saved=null){
+ const root=node("div",null,"signature-pad"),canvas=node("canvas"),caption=node("p",label+" · demo only");
+ canvas.width=600;canvas.height=180;canvas.setAttribute("aria-label",label);
+ const ctx=canvas.getContext?.("2d");let strokes=saved?JSON.parse(JSON.stringify(saved)):[],active=null,pointer=null;
+ function draw(){
+  if(!ctx)return;
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#152638";ctx.lineWidth=3;ctx.lineCap="round";ctx.lineJoin="round";
+  for(const stroke of [...strokes,...(active?[active]:[])]){ctx.beginPath();stroke.forEach((p,i)=>{const x=p[0]*canvas.width/1000,y=p[1]*canvas.height/1000;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();}
+ }
+ function point(e){const rect=canvas.getBoundingClientRect();return [Math.round(Math.min(1000,Math.max(0,(e.clientX-rect.left)/rect.width*1000))),Math.round(Math.min(1000,Math.max(0,(e.clientY-rect.top)/rect.height*1000)))];}
+ if(ctx&&!saved){
+  canvas.addEventListener("pointerdown",e=>{if(pointer!==null||strokes.length>=30)return;e.preventDefault();pointer=e.pointerId;canvas.setPointerCapture?.(pointer);active=[point(e)];draw();});
+  canvas.addEventListener("pointermove",e=>{if(pointer!==e.pointerId||!active)return;e.preventDefault();if(active.length<1000&&strokes.reduce((n,x)=>n+x.length,0)+active.length<4000)active.push(point(e));draw();});
+  const end=e=>{if(pointer!==e.pointerId)return;if(active?.length>1)strokes.push(active);active=null;pointer=null;draw();};
+  canvas.addEventListener("pointerup",end);canvas.addEventListener("pointercancel",end);
+ }
+ draw();root.append(caption);
+ if(ctx)root.append(canvas);else root.append(node("p","Drawing unavailable on this browser. Typed demo acknowledgement remains available."));
+ if(!saved)root.append(button("Clear signature",()=>{strokes=[];active=null;pointer=null;draw();},"delete"),node("p","Draw with finger or stylus, or use the typed demo acknowledgement. Do not enter real signatures."));
+ return {element:root,value:()=>strokes.length?strokes:null};
+}
 function fieldFlow(){
  const r=section("flow"),sh=api.activeShift(state,flowEmployee);
  const employee=node("select");employee.setAttribute("aria-label","Guided FIELD technician");
@@ -604,7 +625,7 @@ function fieldFlow(){
  r.append(card);
  const steps=["Safety review","Before evidence","Quotation","Present quotation","Customer acceptance","Reserve materials","Start work","Work and completion","Completed"];
  card.append(append(node("div",null,"flow-steps"),...steps.map(step=>{const p=node("span",step,step===phase?"flow-current":"");if(step===phase)p.setAttribute("aria-current","step");return p;})));
- if(v.completion||v.deferred){if(q)card.append(photoPanel(q.id));if(v.completion){const report=panel("Customer completion evidence",node("p","Only evidence explicitly selected for completion report appears here."));for(const p of api.visiblePhotos(state,v.quoteId,"Completion report")){const box=node("div",null,"evidence-card");if(p.data){const img=node("img");img.src=p.data;img.alt=p.caption;box.append(img);}box.append(node("p",p.caption+" · "+p.reference));report.append(box);}card.append(report);}card.append(node("p",v.completion?"Completion recorded; invoice handoff prepared locally.":"Deferred: "+v.deferred.reason));if(v.deferred)card.append(button("Resume deferred visit",()=>write(s=>api.resumeVisit(s,v.id,now()),"Visit resumed; review conditions again."),"forward"));return;}
+ if(v.completion||v.deferred){if(q)card.append(photoPanel(q.id));if(v.acceptance?.signature)card.append(signaturePad("Recorded quote acknowledgement",v.acceptance.signature).element);if(v.completion?.signature)card.append(signaturePad("Recorded completion acknowledgement",v.completion.signature).element);if(v.completion){const report=panel("Customer completion evidence",node("p","Only evidence explicitly selected for completion report appears here."));for(const p of api.visiblePhotos(state,v.quoteId,"Completion report")){const box=node("div",null,"evidence-card");if(p.data){const img=node("img");img.src=p.data;img.alt=p.caption;box.append(img);}box.append(node("p",p.caption+" · "+p.reference));report.append(box);}card.append(report);}card.append(node("p",v.completion?"Completion recorded; invoice handoff prepared locally.":"Deferred: "+v.deferred.reason));if(v.deferred)card.append(button("Resume deferred visit",()=>write(s=>api.resumeVisit(s,v.id,now()),"Visit resumed; review conditions again."),"forward"));return;}
  const review=()=>form("Applicable site safety / compliance review",[{name:"reviewer",label:"Responsible reviewer (fictional)",required:true,maxLength:120},{name:"notes",label:"Hazards, controls, induction, permit and document references / outstanding issues",type:"textarea",wide:true,required:true,maxLength:1000},{name:"result",label:"Review outcome",type:"select",options:[["Hold","Unresolved issue / hold"],["Reviewed","Applicable requirements reviewed"]],value:"Hold"},{name:"confirm",label:"Reviewed with responsible person?",type:"select",options:[["no","Not confirmed"],["yes","Confirmed (demo)"]]}],x=>write(s=>api.assess(s,v.id,x,now()),"Safety review recorded."),{submit:"Save review"}).element;
  card.append(node("p","Safety status: "+(v.assessment.at(-1)?.result||"Not reviewed")+". Not a substitute for required WHS documentation, competent review or authorisation."));
  if(phase==="Safety review"){card.append(review());if(j?.status!=="In progress")card.append(form("Defer work",[{name:"reason",label:"Reason for deferral",required:true,maxLength:300}],x=>write(s=>api.defer(s,v.id,x.reason,now()),"Visit deferred."),{submit:"Defer visit"}).element);return;}
@@ -622,7 +643,8 @@ function fieldFlow(){
   card.append(customerDocument(q),button("Present quotation",()=>write(s=>api.present(s,v.id,today()),"Quotation presented locally."),"forward","button-primary"));
   const edit=node("details");edit.append(node("summary","Edit draft quotation"),quoteForm(q,()=>{},"normal",v));card.append(edit);
  }else if(phase==="Customer acceptance"){
-  card.append(customerDocument(q),form("Customer acceptance (typed demo, not legal signature)",[{name:"name",label:"Customer representative",required:true,maxLength:120},{name:"po",label:"Customer PO reference (if supplied)",maxLength:120},{name:"confirm",label:"Customer confirms quoted scope and total?",type:"select",options:[["no","Not accepted"],["yes","Accepted (demo)"]]}],x=>write(s=>api.accept(s,v.id,{...x,on:today()},now()),"Approval recorded and work order created."),{submit:"Record acceptance"}).element);
+  const sig=signaturePad("Customer quote signature");
+  card.append(customerDocument(q),form("Customer acceptance (demo only)",[{name:"name",label:"Customer representative",required:true,maxLength:120},{name:"po",label:"Customer PO reference (if supplied)",maxLength:120},{name:"confirm",label:"Customer confirms quoted scope and total?",type:"select",options:[["no","Not accepted"],["yes","Accepted (demo)"]]}],x=>write(s=>api.accept(s,v.id,{...x,on:today(),signature:sig.value()},now()),"Approval recorded and work order created."),{submit:"Record acceptance",extra:()=>sig.element}).element);
  }else if(phase==="Reserve materials"){
   const rows=api.plan(state,v).map(x=>row([state.items.find(i=>i.id===x.itemId).sku,units(x.quantity),units(api.stock(state,x.itemId)-api.held(state,x.itemId))]));
   card.append(table("Required stock",["SKU","Planned","Available"],rows));
@@ -633,7 +655,8 @@ function fieldFlow(){
   card.append(table("Reserved / used materials",["SKU","Reserved","Used","Unused"],v.allocation.map(x=>row([state.items.find(i=>i.id===x.itemId).sku,units(x.quantity),units(x.used),units(x.quantity-x.used)]))));
   if(v.allocation.some(x=>x.used<x.quantity))card.append(form("Record actual parts consumed",[{name:"itemId",label:"Reserved item",type:"select",required:true,options:v.allocation.filter(x=>x.used<x.quantity).map(x=>[x.itemId,state.items.find(i=>i.id===x.itemId).sku]),value:v.allocation.find(x=>x.used<x.quantity).itemId},{name:"quantity",label:"Quantity used",type:"number",required:true,min:"0.01",value:"1"}],x=>write(s=>api.use(s,v.id,x.itemId,x.quantity,now()),"Actual usage recorded."),{submit:"Record usage"}).element);
   card.append(form("Actual labour",[{name:"hours",label:"Hours worked",type:"number",required:true,min:"0.01",max:"24"},{name:"detail",label:"Work performed",required:true,maxLength:300}],x=>write(s=>api.time(s,j.id,today(),x.hours,x.detail),"Actual labour recorded."),{submit:"Log labour"}).element);
-  card.append(form("Completion and customer acknowledgement",[{name:"summary",label:"Work completed / outstanding items",type:"textarea",wide:true,required:true,maxLength:1000},{name:"name",label:"Customer representative (typed demo)",required:true,maxLength:120},{name:"confirm",label:"Customer acknowledges work?",type:"select",options:[["no","Not acknowledged"],["yes","Acknowledged (demo)"]]},{name:"reconcile",label:"Actual usage entered; release unused allocation?",type:"select",options:[["no","Not reconciled"],["yes","Confirmed"]]}],x=>write(s=>api.finish(s,v.id,{...x,on:today()},now()),"Completed. Invoice handoff prepared locally; unused allocation released."),{submit:"Finish visit & prepare invoice"}).element);
+  const sig=signaturePad("Customer completion signature");
+  card.append(form("Completion and customer acknowledgement",[{name:"summary",label:"Work completed / outstanding items",type:"textarea",wide:true,required:true,maxLength:1000},{name:"name",label:"Customer representative (typed demo)",required:true,maxLength:120},{name:"confirm",label:"Customer acknowledges work?",type:"select",options:[["no","Not acknowledged"],["yes","Acknowledged (demo)"]]},{name:"reconcile",label:"Actual usage entered; release unused allocation?",type:"select",options:[["no","Not reconciled"],["yes","Confirmed"]]}],x=>write(s=>api.finish(s,v.id,{...x,on:today(),signature:sig.value()},now()),"Completed. Invoice handoff prepared locally; unused allocation released."),{submit:"Finish visit & prepare invoice",extra:()=>sig.element}).element);
  }
  if(j?.status!=="In progress")card.append(form("Defer work",[{name:"reason",label:"Reason (stock unavailable / schedule later)",required:true,maxLength:300}],x=>write(s=>api.defer(s,v.id,x.reason,now()),"Visit deferred."),{submit:"Defer visit"}).element);
 }

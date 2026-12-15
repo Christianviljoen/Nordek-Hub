@@ -41,11 +41,20 @@ function fieldFactory(base){
  function visiblePhotos(s,qid,channel){const v=byQuote(s,qid);return v?base.photosFor(s,qid).filter(p=>v.photoVisibility?.[p.id]===channel):[];}
  function myobPayload(s,jid){const p=base.myobPayload(s,jid),v=byJob(s,jid);if(!v)return p;const ids=new Set(visiblePhotos(s,v.quoteId,"Invoice").map(x=>x.id));return {...p,evidence:p.evidence.filter(x=>ids.has(x.id))};}
  function present(s,vid,on){const x=find(s.visits,vid);requireShift(s,x);reviewed(s,x);req(x.quoteId&&!x.jobId&&!x.deferred,"Prepare the quotation first.");return base.send(s,x.quoteId,on);}
+ function signature(v){
+  if(v==null)return null;
+  req(Array.isArray(v)&&v.length>=1&&v.length<=30,"Draw a signature or use the typed demo acknowledgement.");
+  let count=0,moved=false;for(const stroke of v){
+   req(Array.isArray(stroke)&&stroke.length>=2&&stroke.length<=1000,"Invalid signature stroke.");
+   for(const p of stroke){req(Array.isArray(p)&&p.length===2&&p.every(x=>Number.isInteger(x)&&x>=0&&x<=1000),"Invalid signature coordinate.");count++;if(p[0]!==stroke[0][0]||p[1]!==stroke[0][1])moved=true;}
+  }
+  req(count<=4000&&moved,"Signature is blank or too complex.");return v.map(stroke=>stroke.map(p=>p.slice()));
+ }
  function accept(s,vid,v,at){stamp(at);const x=find(s.visits,vid);requireShift(s,x);reviewed(s,x);req(!x.jobId&&!x.deferred,"Already approved or deferred.");req(v.confirm==="yes","Customer must explicitly confirm acceptance.");
   const name=text(v.name,120),po=String(v.po||"").trim();req(po.length<=120,"PO reference too long.");
   let n=base.approve(s,x.quoteId,v.on,"Demo typed acceptance: "+name),j=n.jobs.at(-1);
   n={...n,photos:n.photos.map(p=>p.quoteId===x.quoteId&&!p.jobId?{...p,jobId:j.id}:p)};
-  return replace(n,"visits",vid,{...x,jobId:j.id,acceptance:{name,po,at,mode:"Demo typed acknowledgement"}});}
+  return replace(n,"visits",vid,{...x,jobId:j.id,acceptance:{name,po,at,signature:signature(v.signature),mode:v.signature?"Demo drawn acknowledgement":"Demo typed acknowledgement"}});}
  function plan(s,x){const q=find(s.quotes,x.quoteId),m=new Map();for(const r of base.quotePlan(q).requirements.filter(r=>r.type==="Stock item"))m.set(r.sourceId,(m.get(r.sourceId)||0)+r.quantity);return [...m].map(([itemId,quantity])=>({itemId,quantity}));}
  function held(s,itemId,except=""){return s.visits.filter(v=>v.id!==except&&v.allocation&&!v.completion&&!v.deferred).reduce((n,v)=>n+v.allocation.filter(r=>r.itemId===itemId).reduce((a,r)=>a+r.quantity-r.used,0),0);}
  function release(s,vid){const x=find(s.visits,vid);requireShift(s,x);reviewed(s,x);req(x.jobId&&!x.allocation&&!x.deferred&&["Scheduled","Awaiting scheduling"].includes(job(s,x).status),"Stock already reserved or visit not approved.");
@@ -61,7 +70,7 @@ function fieldFactory(base){
   req(base.photosFor(s,x.quoteId).some(p=>p.stage==="After"),"Record after evidence first (test photo or reference).");req(job(s,x).timeEntries.length>0,"Record actual labour before completion.");
   const name=text(v.name,120),summary=text(v.summary,1000);
   let n=base.complete(s,x.jobId,v.on,summary);n=base.signOff(n,x.jobId,v.on,name,"Demo typed completion acknowledgement","");n=base.prepareMyob(n,x.jobId,at);
-  return replace(n,"visits",vid,{...x,completion:{at,name,summary,mode:"Demo typed acknowledgement"}});}
+  return replace(n,"visits",vid,{...x,completion:{at,name,summary,signature:signature(v.signature),mode:v.signature?"Demo drawn acknowledgement":"Demo typed acknowledgement"}});}
  function defer(s,vid,reason,at){stamp(at);const x=find(s.visits,vid);requireShift(s,x);req(!x.completion&&!x.deferred&&job(s,x)?.status!=="In progress","Only pre-start visits may be deferred.");return replace(s,"visits",vid,{...x,allocation:null,deferred:{at,reason:text(reason)}});}
  function resumeVisit(s,vid,at){stamp(at);const v=find(s.visits,vid);requireShift(s,v);req(v.deferred&&!v.completion,"Only deferred visits may resume.");return replace(s,"visits",vid,{...v,deferred:null,assessment:[...v.assessment,{at,result:"Hold",reviewer:"Demo workflow",notes:"Resumed visit: review current conditions again."}]});}
  function closeShift(s,sid,at){stamp(at);const sh=find(s.shifts,sid);req(!sh.out&&at>=sh.in&&(!sh.breaks.length||sh.breaks.at(-1).end&&at>=sh.breaks.at(-1).end),"Close break before clocking out.");// Never force a technician to finish unsafe or unfinished work to close attendance.
@@ -78,6 +87,8 @@ function fieldFactory(base){
    if(v.jobId){const j=job(s,v);req(j.quoteId===v.quoteId&&!jobs.has(j.id),"Invalid visit job.");jobs.add(j.id);}
    if(v.allocation){const expected=plan(s,v);req(JSON.stringify(v.allocation.map(({itemId,quantity})=>({itemId,quantity})))===JSON.stringify(expected),"Invalid stock allocation.");for(const r of v.allocation){const used=-s.movements.filter(m=>m.visitId===v.id&&m.itemId===r.itemId).reduce((n,m)=>n+m.delta,0);req(r.used===used&&used>=0&&used<=r.quantity,"Invalid allocation usage.");}}
    for(const [pid,visibility] of Object.entries(v.photoVisibility||{})){req(s.photos.some(p=>p.id===pid&&p.quoteId===v.quoteId)&&["Internal only","Quotation","Completion report","Invoice"].includes(visibility),"Invalid evidence visibility.");}
+   if(v.acceptance){stamp(v.acceptance.at);text(v.acceptance.name,120);signature(v.acceptance.signature);req(v.jobId&&["Demo drawn acknowledgement","Demo typed acknowledgement"].includes(v.acceptance.mode),"Invalid acceptance.");}
+   if(v.completion){stamp(v.completion.at);text(v.completion.name,120);text(v.completion.summary,1000);signature(v.completion.signature);}
    if(v.completion)req(job(s,v)?.status==="Completed"&&job(s,v).signOff&&s.invoices.some(i=>i.jobId===v.jobId),"Incomplete visit completion.");
   }
   for(const i of s.items)req(held(s,i.id)<=base.stock(s,i.id),"Stock is reserved for another visit.");
