@@ -67,7 +67,8 @@ function workforceFactory(base){
   return add(s,"compliance",{id:id("CMP",s.compliance),...record});
  }
  function saveSettings(s,v){const product=v.product;req(["Not selected","MYOB Business","AccountRight"].includes(product),"Select MYOB product.");return {...s,settings:{company:str(v.company,160,true),branch:str(v.branch,120,true),product,companyFile:str(v.companyFile??"",160),account:str(v.account??"",40),taxCode:str(v.taxCode??"",20)}}}
- function billing(s,i){const inv=find(s.invoices,i),j=find(s.jobs,inv.jobId),q=find(s.quotes,j.quoteId),v=base.customerView(q);return {reference:inv.id,quote:q.id,job:j.id,customer:v.customer,customerReference:v.reference,description:v.description,lines:v.presentation==="Lump sum"?[{description:v.lines.map(l=>[l.description,l.measurement,...l.scope].join("\n")).join("\n\n"),amount:inv.subtotal}]:v.lines.map(l=>({description:[l.description,l.measurement,...l.scope].join("\n"),amount:l.amount})),subtotal:inv.subtotal,gst:inv.gst,total:inv.total}}
+ function setMYOBQuote(s,qid,v){const q=find(s.quotes,qid);const reference=str(v.reference,100,true);req(!s.quotes.some(x=>x.id!==qid&&x.myobQuote?.toLowerCase()===reference.toLowerCase()),"MYOB quote reference already linked.");req(!q.myobQuote||q.myobQuote===reference,"Existing MYOB quote reference cannot be overwritten.");return replace(s,"quotes",q.id,{...q,myobQuote:reference})}
+ function billing(s,i){const inv=find(s.invoices,i),j=find(s.jobs,inv.jobId),q=find(s.quotes,j.quoteId),v=base.customerView(q);return {reference:inv.id,quote:q.id,job:j.id,customer:v.customer,customerReference:v.reference,myobQuote:q.myobQuote||"",description:v.description,lines:v.presentation==="Lump sum"?[{description:v.lines.map(l=>[l.description,l.measurement,...l.scope].join("\n")).join("\n\n"),amount:inv.subtotal}]:v.lines.map(l=>({description:[l.description,l.measurement,...l.scope].join("\n"),amount:l.amount})),subtotal:inv.subtotal,gst:inv.gst,total:inv.total}}
  function recordMYOB(s,i,v){const inv=find(s.invoices,i),reference=str(v.reference,100,true);req(!inv.myob,"MYOB reference already recorded.");req(!s.invoices.some(x=>x.myob?.reference.toLowerCase()===reference.toLowerCase()),"MYOB invoice reference already linked.");return replace(s,"invoices",i,{...inv,myob:{reference,on:day(v.on),note:str(v.note??"",300)}})}
  function upgrade(old){
   const v=base.validate(old);let s={...v,version:4,unavailability:[],shifts:[],trips:[],fuel:[],assetAssignments:[],projects:[],documents:[],compliance:[],settings:{company:"NORDEK INDUSTRIES",branch:"Adelaide",product:"Not selected",companyFile:"",account:"",taxCode:""}};
@@ -96,10 +97,11 @@ function workforceFactory(base){
   for(const q of s.quotes)if(q.projectId)req(find(s.projects,q.projectId).customerId===q.customerId,"Invalid project quote link.");
   for(const d of s.documents){checkLink(s,d.linkType,d.linkId);day(d.on);str(d.title,160,true);str(d.reference,300,true)}
   for(const c of s.compliance){checkLink(s,c.linkType,c.linkId);if(c.documentId)find(s.documents,c.documentId);if(c.due)day(c.due);req(["To verify","Current","Action required"].includes(c.status)&&(c.status!=="Current"||c.documentId),"Invalid compliance status.")}
+  const quoteRefs=new Set();for(const q of s.quotes)if(q.myobQuote){const ref=str(q.myobQuote,100,true).toLowerCase();req(!quoteRefs.has(ref),"Duplicate MYOB quote reference.");quoteRefs.add(ref)}
   const refs=new Set();for(const i of s.invoices)if(i.myob){const ref=str(i.myob.reference,100,true).toLowerCase();req(!refs.has(ref),"Duplicate MYOB reference.");refs.add(ref);day(i.myob.on)}
   saveSettings(s,s.settings);return s;
  }
- return {...base,initial:()=>upgrade(base.initial()),migrate:v=>upgrade(base.migrate(v)),upgrade,upgradeV2:v=>upgrade(base.upgrade(v)),validate,schedule,block,removeBlock,shiftEvent,shiftMinutes,reviewShift,trip,fuel,saveAsset,project,linkProject,revise,doc,compliance,saveSettings,billing,recordMYOB,linkTypes};
+ return {...base,initial:()=>upgrade(base.initial()),migrate:v=>upgrade(base.migrate(v)),upgrade,upgradeV2:v=>upgrade(base.upgrade(v)),validate,schedule,block,removeBlock,shiftEvent,shiftMinutes,reviewShift,trip,fuel,saveAsset,project,linkProject,revise,doc,compliance,saveSettings,billing,recordMYOB,setMYOBQuote,linkTypes};
 }
 const NordekWorkforce=workforceFactory(typeof module!=="undefined"&&module.exports?require("./catalogue.js"):NordekCatalogue);
 if(typeof module!=="undefined")module.exports=NordekWorkforce;

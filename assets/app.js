@@ -5,7 +5,7 @@
  const units=v=>String(v/100), fieldMoney=v=>v==null?"":(v/100).toFixed(2);
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
  const now=()=>new Date().toISOString();
- let state=null;
+ let state=null,selectedShiftEmployee="",selectedDispatchDate="";
  const activeEditors=new Map();
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(cls)e.className=cls;return e;};
  const append=(root,...items)=>{root.append(...items.filter(x=>x!==null&&x!==undefined));return root;};
@@ -295,6 +295,7 @@
   box.append(table("Quotation lines",["Type","Description","Quantity","Rate ex GST","Line total"],q.lines.map(l=>row([l.type,l.description,units(l.quantity),money(l.unitPrice),money(l.total)]))));
   box.append(node("p","Subtotal "+money(q.subtotal)+" · GST "+money(q.gst)+" · Total "+money(q.total),"quote-total"));
   if(q.sentOn)box.append(node("p","Marked sent: "+q.sentOn));
+  if(q.myobQuote)box.append(node("p","MYOB quote reference: "+q.myobQuote));
   if(q.approval)box.append(node("p","Customer approval: "+q.approval.on+" · "+q.approval.reference));
   if(q.decline)box.append(node("p","Declined: "+q.decline.on+" · "+q.decline.reason));
   if(q.superseded)box.append(node("p","Superseded: "+q.superseded.on+" · "+q.superseded.reason+" · Replacement "+q.superseded.replacementId));
@@ -318,7 +319,7 @@
  }
  function quotes(){
   for(const id of ["hub1","field1"]){const r=section(id);r.append(panel("Quotations",actionGroup(button("New quotation",()=>editor(r,"Quotation editor",close=>quoteForm(null,close)),"add","button-primary"),button("New package quotation",()=>editor(r,"Quotation editor",close=>quoteForm(null,close,"package")),"add"),link("Manage catalogue / BOMs","hub4"))));
-   r.append(table("Quotation register",["Quote","Customer","Scope","Date","Status","Total inc GST","Actions"],newest(state.quotes).map(q=>row([q.id,q.customerSnapshot.name,q.description,q.issued||"Unknown",q.status,money(q.total),actionGroup(button("View",()=>quoteAction(r,q,"view"),"info"),button("Customer preview",()=>editor(r,"Customer quotation preview",close=>customerPreview(q,close)),"info"),q.status==="Draft"?button("Edit",()=>quoteAction(r,q,"edit"),"edit"):null,q.status==="Draft"?button("Mark sent",()=>quoteAction(r,q,"send"),"check"):null,q.status==="Sent"?button("Customer approval",()=>quoteAction(r,q,"approve"),"check"):null,q.status==="Sent"?button("Decline",()=>quoteAction(r,q,"decline"),"close"):null,q.status==="Sent"?button("Revise",()=>quoteAction(r,q,"revise"),"edit"):null)]))));}
+   r.append(table("Quotation register",["Quote","Customer","Scope","Date","Status","Total inc GST","Actions"],newest(state.quotes).map(q=>row([q.id,q.customerSnapshot.name,q.description,q.issued||"Unknown",q.status,money(q.total),actionGroup(button("View",()=>quoteAction(r,q,"view"),"info"),button("Customer preview",()=>editor(r,"Customer quotation preview",close=>customerPreview(q,close)),"info"),q.myobQuote?null:button("Link MYOB quote",()=>editor(r,"Existing MYOB quote reference",close=>form("",[textField("reference","MYOB quote number")],v=>write(s=>api.setMYOBQuote(s,q.id,v),"MYOB quote reference recorded; no external connection."),{cancel:close}).element),"edit"),q.status==="Draft"?button("Edit",()=>quoteAction(r,q,"edit"),"edit"):null,q.status==="Draft"?button("Mark sent",()=>quoteAction(r,q,"send"),"check"):null,q.status==="Sent"?button("Customer approval",()=>quoteAction(r,q,"approve"),"check"):null,q.status==="Sent"?button("Decline",()=>quoteAction(r,q,"decline"),"close"):null,q.status==="Sent"?button("Revise",()=>quoteAction(r,q,"revise"),"edit"):null)]))));}
  }
 
  function jobCostPanel(j,root){
@@ -380,8 +381,8 @@
  }
  function invoices(){
   for(const id of ["hub6","field9"]){const r=section(id);
-   function handoff(i,close){const v=api.billing(state,i.id),box=node("div"),a=node("a", "Open MYOB sign-in","button-link");a.href="https://www.myob.com/au/sign-in";a.target="_blank";a.rel="noopener noreferrer";
-    const data=node("textarea");data.readOnly=true;data.rows=14;data.value=["NORDEK invoice handoff (fictional demo)",v.reference+" | Quote "+v.quote+" | WO "+v.job,"Customer: "+v.customer,"Reference: "+v.customerReference,...v.lines.map(l=>l.description+"\n"+money(l.amount)+" ex GST"),"Subtotal "+money(v.subtotal)+" | GST "+money(v.gst)+" | Total "+money(v.total)].join("\n\n");
+   function handoff(i,close){const v=api.billing(state,i.id),box=node("div"),a=node("a", "Open MYOB sign-in","button-link");a.href="https://app.myob.com/";a.target="_blank";a.rel="noopener noreferrer";
+    const data=node("textarea");data.setAttribute("aria-label","Customer-only billing summary");data.readOnly=true;data.rows=14;data.value=["NORDEK invoice handoff (fictional demo)",v.reference+" | Quote "+v.quote+" | WO "+v.job,v.myobQuote?"Existing MYOB quote: "+v.myobQuote:"MYOB quote reference not recorded","Customer: "+v.customer,"Reference: "+v.customerReference,...v.lines.map(l=>l.description+"\n"+money(l.amount)+" ex GST"),"Subtotal "+money(v.subtotal)+" | GST "+money(v.gst)+" | Total "+money(v.total)].join("\n\n");
     append(box,node("p","No MYOB connection. Copy this customer-only billing summary into MYOB, or open an existing MYOB quote and convert it there. Verify customer, tax code and account mapping. This is not an import file or tax invoice."),data,a,button("Close",close,"close"));return box;
    }
    r.append(table("MYOB handoff queue",["Draft","Work order","Customer","Subtotal","GST","Total","MYOB status","Actions"],newest(state.invoices).map(i=>{const j=state.jobs.find(j=>j.id===i.jobId),q=quoteFor(j);return row([i.id,j.id,q.customerSnapshot.name,money(i.subtotal),money(i.gst),money(i.total),i.myob?"Recorded: "+i.myob.reference:"Awaiting MYOB",actionGroup(button("Prepare MYOB invoice",()=>editor(r,"MYOB handoff",close=>handoff(i,close)),"forward"),i.myob?null:button("Record MYOB reference",()=>editor(r,"Confirm external invoice",close=>form("",[textField("reference","MYOB invoice number"),dateField("on","Invoice date"),textField("note","Note", "",false,300)],v=>write(s=>api.recordMYOB(s,i.id,v),"External MYOB invoice reference recorded."),{cancel:close}).element),"check"))]);})),panel("Accounting boundary",node("p","MYOB is intended to be the accounting system of record. NORDEK only prepares a draft and records a manually verified MYOB invoice reference. No live invoices, payments or tax transactions are created.")));
@@ -439,7 +440,7 @@
  const choices=values=>values.map(v=>[v,v]);
  const numeric=(name,label,value="",max="1000000",step="0.01")=>({name,label,type:"number",value,max,step,required:true});
  function scheduleBoard(){
-  const root=get("ops-hub3"),field=get("ops-field11"),filter=node("input");filter.type="date";filter.value=today();filter.setAttribute("aria-label","Schedule date");const output=node("div");
+  const root=get("ops-hub3"),field=get("ops-field11"),filter=node("input");filter.type="date";filter.value=selectedDispatchDate||today();filter.setAttribute("aria-label","Schedule date");const output=node("div");
   function draw(){
    output.replaceChildren();const d=filter.value,rows=[];
    for(const e of state.employees.filter(e=>e.status==="Active")){
@@ -450,7 +451,7 @@
    }
    output.append(table("Daily technician reservations",["Employee","Reserved time / availability"],rows));
   }
-  filter.addEventListener("change",draw);draw();
+  filter.addEventListener("change",()=>{selectedDispatchDate=filter.value;draw();});draw();
   root.prepend(panel("Dispatch board",node("p","Choose a date to see reservations. Unbooked time is not a guarantee of availability; record leave, travel and training as blocks. One employee per job in this prototype."),filter,output,button("Block unavailable time",()=>editor(root,"Technician unavailability",close=>form("",[selectField("employeeId","Employee",activeChoices()),dateField("on","Date"),{name:"startTime",label:"Start",type:"time",required:true,value:"08:00"},{name:"endTime",label:"Finish",type:"time",required:true,value:"16:00"},textField("reason","Reason (leave, travel, training)")],v=>write(s=>api.block(s,v),"Unavailable time reserved."),{cancel:close}).element),"add"),
    table("Availability blocks",["Employee","Date","Start","Finish","Reason","Status","Action"],newest(state.unavailability).map(x=>row([state.employees.find(e=>e.id===x.employeeId).name,x.on,x.startTime,x.endTime,x.reason,x.cancelled?"Released":"Blocked",x.cancelled?"—":button("Release",()=>write(s=>api.removeBlock(s,x.id),"Availability block released."),"check")])))));
   const employee=node("select"),schedule=node("div");employee.setAttribute("aria-label","Filter technician");for(const [id,label] of [["","All employees"],...employeeChoices().slice(1)])employee.add(new Option(label,id));
@@ -460,8 +461,8 @@
  function shiftClock(){
   const r=get("ops-field5"),emp=node("select");emp.setAttribute("aria-label","Demo employee identity");for(const [id,label] of employeeChoices())emp.add(new Option(label,id));
   const status=node("p");function show(){const x=state.shifts.find(s=>s.employeeId===emp.value&&!s.out);status.textContent=x?"Clocked in "+x.in+" · "+(x.breaks.at(-1)&&!x.breaks.at(-1).end?"On break":"Working"):"Not clocked in";}
-  emp.addEventListener("change",show);show();
-  r.prepend(panel("Tablet shift clock (demo identity)",node("p","Clock in/out for attendance, and use job labour separately for costing. Sign-in is not authentication. Breaks entered here are unpaid in this demo; verify award and paid-break rules before payroll."),emp,status,actionGroup(...["Clock in","Break start","Break end","Clock out"].map(action=>button(action,()=>write(s=>api.shiftEvent(s,emp.value,action,now()),action+" recorded."),"check")))));
+  emp.value=selectedShiftEmployee;emp.addEventListener("change",()=>{selectedShiftEmployee=emp.value;show();});show();
+  r.prepend(panel("Tablet shift clock (demo identity)",node("p","Clock in/out for attendance, and use job labour separately for costing. Sign-in is not authentication. Breaks entered here are unpaid in this demo; verify award and paid-break rules before payroll."),emp,status,actionGroup(...["Clock in","Break start","Break end","Clock out"].map(action=>button(action,()=>{selectedShiftEmployee=emp.value;write(s=>api.shiftEvent(s,emp.value,action,now()),action+" recorded.");},"check")))));
   const office=get("ops-hub9");office.prepend(panel("Attendance review",node("p","Exact timestamps are stored in UTC. Net minutes exclude recorded breaks. No automatic payroll submission or rounding."),table("Shift register",["Employee","Clock in (UTC)","Clock out (UTC)","Unpaid breaks","Net hours","Review"],newest(state.shifts).map(x=>row([x.name,x.in,x.out||"Open",x.breaks.map(b=>b.start+" → "+(b.end||"Open")).join("\n")||"None",api.shiftMinutes(x)===null?"Open":(api.shiftMinutes(x)/60).toFixed(2),x.review?"Reviewed: "+x.review.reviewer:x.out?button("Review shift",()=>editor(office,"Review attendance",close=>form("",[textField("reviewer","Reviewer name")],v=>write(s=>api.reviewShift(s,x.id,now(),v.reviewer),"Review recorded."),{cancel:close}).element),"check"):"Await clock out"])))));
  }
  function fleetLogs(){
@@ -471,7 +472,7 @@
    table("Trip log",["Vehicle","Date","Start","End","km","Use","Purpose","Job"],newest(state.trips).map(t=>row([vehicles.find(a=>a.id===t.assetId).code,t.on,t.start,t.end,t.end-t.start,t.purposeType,t.purpose,t.jobId||"—"]))),
    table("Fuel log",["Vehicle","Date","Odometer","Litres","Paid","Receipt"],newest(state.fuel).map(f=>row([vehicles.find(a=>a.id===f.assetId).code,f.on,f.odometer,units(f.litres),money(f.total),f.reference]))));
  }
- function linkFields(v={}){
+ function linkFields(v={}){v=v||{};
   return [selectField("linkType","Related record type",choices(Object.keys(api.linkTypes)),v.linkType||"Company"),textField("linkId","Related record ID (blank for company)",v.linkId||"",false,40)];
  }
  function documents(){

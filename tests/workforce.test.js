@@ -17,7 +17,7 @@ function tests(api){
  s=api.fuel(s,{assetId:"AST-001",on:d,odometer:"1050",litres:"40",total:"75",reference:"D-1"});eq(s.fuel[0].total,7500);reject(()=>api.fuel(s,{assetId:"AST-001",on:d,odometer:"1050",litres:"40",total:"75",reference:"D-1"}));
  s=api.saveAsset(s,{code:"TAB-1",name:"Demo tablet",location:"ADL",kind:"Equipment",status:"Active",employeeId:"EMP-001",category:"Tablet",ownership:"Company",purchaseDate:d,warranty:"2027-12-16",replacement:"2029-12-16",assignmentDate:d});eq(s.assetRecords[1].warranty,"2027-12-16");eq(s.assetAssignments.length,2);
  s=api.advance(s,"WO-001",t("08:00"));s=api.complete(s,"WO-001",d,"Done");s=api.invoice(s,"WO-001");const bill=api.billing(s,"INV-001");eq(bill.total,35750);eq(bill.lines[0].amount,32500);eq(JSON.stringify(bill).includes("21450"),false);
- s=api.recordMYOB(s,"INV-001",{reference:"DEMO-INV-1",on:d});reject(()=>api.recordMYOB(s,"INV-001",{reference:"Again",on:d}));eq(s.invoices[0].myob.reference,"DEMO-INV-1");
+ s=api.recordMYOB(s,"INV-001",{reference:"DEMO-INV-1",on:d});reject(()=>api.recordMYOB(s,"INV-001",{reference:"Again",on:d}));eq(s.invoices[0].myob.reference,"DEMO-INV-1");s=api.setMYOBQuote(s,"Q-001",{reference:"MYOB-Q-1"});eq(api.billing(s,"INV-001").myobQuote,"MYOB-Q-1");reject(()=>api.setMYOBQuote(s,"Q-002",{reference:"MYOB-Q-1"}));
  reject(()=>api.compliance(s,{title:"Example",category:"Training",linkType:"Company",linkId:"",owner:"Office",status:"Current"}));
  eq(api.validate(JSON.parse(JSON.stringify(s))).jobs.length,2);return n;
 }
