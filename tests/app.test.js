@@ -1,5 +1,5 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/guided.js");
+const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/field-flow.js");
 function test(){
  let count=0;function eq(a,b){if(a!==b)throw Error("Expected "+b+", got "+a);count++;}
  class Node {
@@ -28,7 +28,7 @@ function test(){
  const legacy=require("../assets/core.js"),old=JSON.stringify(legacy.initial()),stored={"nordek.demo.v1":old};let fail=false;
  const localStorage={getItem:k=>stored[k]??null,setItem:(k,v)=>{if(fail)throw Error("quota");stored[k]=v;}};
  const app=fs.readFileSync(path.join(__dirname,"..","assets/app.js"),"utf8");
- new Function("NordekGuided","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
+ new Function("NordekField","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
  const state=()=>JSON.parse(stored["nordek.demo.v3"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
  const click=(root,label)=>{const b=all(get(root),x=>x.tag==="button"&&txt(x)===label)[0];if(!b)throw Error("Missing button "+label+" in "+root);b.click();};
  const firstForm=root=>all(get(root),n=>n.tag==="form")[0];

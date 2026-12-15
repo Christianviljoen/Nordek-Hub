@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title NORDEK HUB v0.8 - Review server
+title NORDEK HUB v0.9 - Review server
 where py >nul 2>&1
 if not errorlevel 1 (
     py -3 -c "import sys" >nul 2>&1
