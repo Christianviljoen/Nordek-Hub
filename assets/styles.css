@@ -137,3 +137,5 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 
 .customer-preview p { white-space:pre-wrap; }
 .customer-preview .preview-disclaimer { font-size:.75rem; color:#475569; }
+
+.scroll td { white-space:pre-line; }
