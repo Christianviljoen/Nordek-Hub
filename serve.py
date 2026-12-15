@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 HOST = "127.0.0.1"
 STATIC = {"/", "/index.html", "/assets/index.html", "/assets/manifest.json",
           "/assets/styles.css", "/assets/core.js", "/assets/app.js",
-          "/assets/navigation.js", "/assets/simulation.js"}
+          "/assets/navigation.js", "/assets/simulation.js", "/assets/operations.js"}
 SVG_PATH = re.compile(r"assets/(?:branding|icons/(?:portals|hub|field|executive|control-studio|actions|plc-symbols))/[a-z0-9-]+\.svg")
 
 def allowed_paths(root):
@@ -70,7 +70,7 @@ def main():
         return 1
     url = f"http://{HOST}:{port}/"
     with server:
-        print(f"NORDEK HUB v0.5 candidate: {url}")
+        print(f"NORDEK HUB v0.6 candidate: {url}")
         print(f"Application root: {ROOT}")
         print(f"Process ID: {os.getpid()}")
         print("Keep this window open. Press Ctrl+C to stop.")

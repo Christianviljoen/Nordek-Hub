@@ -38,14 +38,14 @@ function operationsFactory(legacy){
   return add(s,"items",{id:id("P",s.items),...x});
  }
  function movement(s,itemId,kind,qty,reference,at,jobId=null){
-  find(s.items,itemId);timestamp(at);
+  const item=find(s.items,itemId);timestamp(at);
   requireTrue(["Receipt","Issue","Adjustment in","Adjustment out","Job usage"].includes(kind),"Invalid movement type.");
   const q=amount(qty);requireTrue(q>0,"Quantity must be greater than zero.");
   if(kind==="Job usage"){requireTrue(find(s.jobs,jobId).status==="In progress","Job must be in progress to record parts.");}
   else requireTrue(jobId===null,"Unexpected job link.");
   const delta=["Receipt","Adjustment in"].includes(kind)?q:-q;
   requireTrue(stock(s,itemId)+delta>=0,"Insufficient stock.");
-  return add(s,"movements",{id:id("M",s.movements),itemId,kind,delta,reference:str(reference,200,true),at,jobId});
+  return add(s,"movements",{id:id("M",s.movements),itemId,kind,delta,reference:str(reference,200,true),at,jobId,unitCost:item.cost,unitSale:item.sale});
  }
  function lineValues(l,s){
   const type=str(l.type,20,true);requireTrue(["Material","Labour","Service"].includes(type),"Invalid line type.");
@@ -55,7 +55,7 @@ function operationsFactory(legacy){
   return {type,itemId,description:str(l.description,200,true),quantity,unitPrice,total};
  }
  function sums(lines){
-  const subtotal=lines.reduce((n,l)=>n+l.total,0);requireTrue(Number.isSafeInteger(subtotal)&&subtotal<=10000000000,"Quote total exceeds demo limit.");
+  const subtotal=lines.reduce((n,l)=>n+l.total,0);requireTrue(Number.isSafeInteger(subtotal)&&subtotal<=10100000000,"Quote total exceeds demo limit.");
   const gst=Math.round(subtotal/10);return {subtotal,gst,total:subtotal+gst};
  }
  function quoteValues(s,v){
@@ -91,7 +91,7 @@ function operationsFactory(legacy){
  }
  function schedule(s,jid,v){
   const j=find(s.jobs,jid);requireTrue(["Awaiting scheduling","Scheduled"].includes(j.status),"Only open unscheduled/scheduled work can be scheduled.");
-  const scheduledDate=date(v.scheduledDate),technician=str(v.technician,120,true),instructions=str(v.instructions??"",1000);
+  const scheduledDate=date(v.scheduledDate),q=find(s.quotes,j.quoteId);requireTrue(!q.approval||scheduledDate>=q.approval.on,"Schedule cannot precede customer approval.");const technician=str(v.technician,120,true),instructions=str(v.instructions??"",1000);
   return replace(s,"jobs",jid,{...j,status:"Scheduled",scheduledDate,technician,instructions});
  }
  function advance(s,jid){
@@ -115,7 +115,7 @@ function operationsFactory(legacy){
  }
  function seedInventory(s){
   const items=[["CAT6-305","Cat6 cable 305m","Networking","box","ADL-WH",8],["PSU-24V","24V power supply","Electrical","each","ADL-V01",4],["DIN-TERM","DIN rail terminal","Electrical","each","ADL-WH",120]];
-  for(const [sku,name,category,unit,location,qty] of items){s=saveItem(s,{sku,name,category,unit,location,reorder:0});const i=s.items.at(-1);s=add(s,"movements",{id:id("M",s.movements),itemId:i.id,kind:"Opening",delta:qty*100,reference:"Original fictional inventory fixture",at:null,jobId:null});}
+  for(const [sku,name,category,unit,location,qty] of items){s=saveItem(s,{sku,name,category,unit,location,reorder:0});const i=s.items.at(-1);s=add(s,"movements",{id:id("M",s.movements),itemId:i.id,kind:"Opening",delta:qty*100,reference:"Original fictional inventory fixture",at:null,jobId:null,unitCost:null,unitSale:null});}
   return s;
  }
  function migrate(old){
@@ -170,7 +170,7 @@ function operationsFactory(legacy){
   const billed=new Set();
   for(const i of s.invoices){const j=find(s.jobs,i.jobId),q=find(s.quotes,j.quoteId);requireTrue(j.status==="Completed"&&!billed.has(j.id)&&i.status==="Draft"&&i.total===q.total&&i.subtotal===q.subtotal&&i.gst===q.gst,"Invalid invoice draft.");billed.add(j.id);}
   const balance=new Map();
-  for(const m of s.movements){find(s.items,m.itemId);requireTrue(["Opening","Receipt","Issue","Adjustment in","Adjustment out","Job usage"].includes(m.kind)&&Number.isSafeInteger(m.delta)&&m.delta!==0&&Math.abs(m.delta)<=100000000,"Invalid stock movement.");requireTrue((m.delta>0)===["Opening","Receipt","Adjustment in"].includes(m.kind),"Invalid stock direction.");str(m.reference,200,true);
+  for(const m of s.movements){find(s.items,m.itemId);requireTrue(["Opening","Receipt","Issue","Adjustment in","Adjustment out","Job usage"].includes(m.kind)&&Number.isSafeInteger(m.delta)&&m.delta!==0&&Math.abs(m.delta)<=100000000,"Invalid stock movement.");requireTrue((m.delta>0)===["Opening","Receipt","Adjustment in"].includes(m.kind),"Invalid stock direction.");str(m.reference,200,true);requireTrue((m.unitCost===null||exact(m.unitCost))&&(m.unitSale===null||exact(m.unitSale)),"Invalid movement price snapshot.");
    if(m.kind==="Opening")requireTrue(m.at===null&&m.jobId===null,"Invalid opening movement.");else timestamp(m.at);
    if(m.kind==="Job usage"){const j=find(s.jobs,m.jobId);requireTrue(["In progress","Completed"].includes(j.status),"Invalid job usage.");}else requireTrue(m.jobId===null,"Unexpected job link.");
    const n=(balance.get(m.itemId)||0)+m.delta;requireTrue(Number.isSafeInteger(n)&&n>=0,"Negative stock.");balance.set(m.itemId,n);

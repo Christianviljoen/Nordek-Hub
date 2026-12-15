@@ -1,42 +1,53 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path"),core=require("../assets/core.js");
-function appTest(core,app){
- let count=0;function eq(a,b){if(a!==b)throw Error(`Expected ${b}, got ${a}`);count++;}
+const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/operations.js");
+function test(){
+ let count=0;function eq(a,b){if(a!==b)throw Error("Expected "+b+", got "+a);count++;}
  class Node {
   constructor(tag,text=""){this.tag=tag;this.textContent=text;this.children=[];this.events={};this.value="";this.classList={toggle(){}};}
-  append(...items){this.children.push(...items);}
-  replaceChildren(...items){this.children=items;if(this.tag==="select")this.value="";}
+  append(...items){for(const x of items){if(x instanceof Node)x.parent=this;this.children.push(x);}}
+  prepend(...items){for(const x of items){if(x instanceof Node)x.parent=this;}this.children.unshift(...items);}
+  replaceChildren(...items){this.children=[];this.append(...items);}
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);}
   add(item){this.append(item);}
   addEventListener(k,fn){this.events[k]=fn;}
-  querySelector(s){return s==="output"?this.output:null;}
-  reset(){for(const [k,v] of Object.entries(this.elements))v.value=this.defaults[k]||"";}
-  submit(){this.events.submit({preventDefault(){},currentTarget:this});}
-  click(){this.events.click();}
+  setAttribute(k,v){this[k]=v;}
+  scrollIntoView(){}
+  click(){this.events.click?.();}
+  submit(){this.events.submit({preventDefault(){}});}
  }
  class Option extends Node {constructor(text,value){super("option",text);this.value=value;}}
- const ids={},get=id=>ids[id]??(ids[id]=new Node("div"));
- const makeForm=(id,fields)=>{const f=get(id);f.elements={};f.defaults=fields;for(const [k,v] of Object.entries(fields)){f.elements[k]=new Node(k==="customer"?"select":"input");f.elements[k].value=v;}f.output=new Node("output");return f;};
- const customer=makeForm("customer-form",{customerName:""});
- const quote=makeForm("hub-form",{customer:"",description:"",materials:"450",hours:"4",rate:"120"});
- const field=makeForm("field-form",{customer:"",description:"",materials:"450",hours:"4",rate:"120"});
- const document={getElementById:get,createElement:t=>new Node(t),querySelectorAll:()=>[quote,field]};
- const handlers={},window={addEventListener:(k,fn)=>handlers[k]=fn};
- let store=null,failWrite=false;
- const localStorage={getItem:()=>store,setItem:(key,value)=>{eq(key,"nordek.demo.v1");if(failWrite)throw Error("quota");store=value;}};
- new Function("NordekCore","document","window","localStorage","Node","Option",app)(core,document,window,localStorage,Node,Option);
- const state=()=>JSON.parse(store);
- const buttons=n=>[...(n.tag==="button"?[n]:[]),...n.children.flatMap(buttons)];
- eq(get("summary-customers").textContent,"1");eq(get("summary-quotes").textContent,"0");eq(get("summary-jobs").textContent,"0");eq(get("summary-invoices").textContent,"0");
- customer.elements.customerName.value="Demo Customer & Co.";customer.submit();eq(state().customers.length,2);eq(get("summary-customers").textContent,"2");eq(field.elements.customer.children.length,3);
- quote.elements.customer.value="C-002";quote.elements.description.value="Test installation";quote.submit();eq(state().quotes[0].total,102300);eq(get("summary-quotes").textContent,"1");
- const accept=buttons(get("field-quotes"))[0];eq(accept.children[0].src,"assets/icons/actions/check.svg");accept.click();
- eq(state().jobs[0].status,"Scheduled");eq(get("summary-jobs").textContent,"1");eq(buttons(get("hub-quotes")).length,0);
- buttons(get("hub-jobs"))[0].click();eq(state().jobs[0].status,"In progress");
- buttons(get("field-jobs"))[0].click();eq(state().jobs[0].status,"Completed");eq(get("summary-jobs").textContent,"0");
- buttons(get("hub-jobs"))[0].click();eq(state().invoices.length,1);eq(get("summary-invoices").textContent,"1");eq(buttons(get("field-jobs")).length,0);
- const saved=store;failWrite=true;customer.elements.customerName.value="Do not save";customer.submit();eq(store,saved);eq(customer.elements.customerName.value,"Do not save");eq(get("demo-message").textContent,"Not saved: quota");
- failWrite=false;handlers.storage({key:"nordek.demo.v1"});eq(get("summary-invoices").textContent,"1");
- store="invalid";handlers.storage({key:"nordek.demo.v1"});eq(store,"invalid");eq(get("summary-customers").textContent,"—");eq(get("workflow-stats").textContent,"Demo counts unavailable");
+ const ids={},get=id=>ids[id]??(ids[id]=new Node("div")),document={getElementById:get,createElement:t=>new Node(t),querySelectorAll:()=>Object.entries(ids).filter(([k])=>k.startsWith("ops-")).map(([,v])=>v)};
+ const events={},window={addEventListener:(k,fn)=>events[k]=fn};
+ const legacy=require("../assets/core.js"),old=JSON.stringify(legacy.initial()),stored={"nordek.demo.v1":old};let fail=false;
+ const localStorage={getItem:k=>stored[k]??null,setItem:(k,v)=>{if(fail)throw Error("quota");stored[k]=v;}};
+ const app=fs.readFileSync(path.join(__dirname,"..","assets/app.js"),"utf8");
+ new Function("NordekOps","document","window","localStorage","Node","Option",app)(ops,document,window,localStorage,Node,Option);
+ const state=()=>JSON.parse(stored["nordek.demo.v2"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
+ const click=(root,label)=>{const b=all(get(root),x=>x.tag==="button"&&txt(x)===label)[0];if(!b)throw Error("Missing button "+label+" in "+root);b.click();};
+ const firstForm=root=>all(get(root),n=>n.tag==="form")[0];
+ const set=(f,k,v)=>{const e=all(f,n=>n.name===k)[0];if(!e)throw Error("Missing field "+k);e.value=v;};
+ eq(get("summary-customers").textContent,"1");eq(stored["nordek.demo.v2"],undefined);eq(stored["nordek.demo.v1"],old);
+ click("ops-hub0","New customer");let f=firstForm("ops-hub0");set(f,"name","Fictional customer");set(f,"email","test@example.invalid");set(f,"contact","Test Contact");f.submit();
+ eq(state().customers.length,2);eq(state().customers[1].contact,"Test Contact");eq(get("summary-customers").textContent,"2");eq(stored["nordek.demo.v1"],old);
+ click("ops-hub4","Edit");f=firstForm("ops-hub4");set(f,"cost","100");set(f,"sale","150");f.submit();
+ eq(state().items.at(0).cost,10000);
+ click("ops-hub1","New quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Test install");
+ const inputs=all(f,n=>n.tag==="input"||n.tag==="select");
+ const lineControls=all(f,n=>n.className==="quote-line");eq(lineControls.length,2);
+ const lineInputs=(n)=>all(n,x=>x.tag==="input"||x.tag==="select");
+ let li=lineInputs(lineControls[0]);li[2].value="Cable";li[3].value="3";li[4].value="150";
+ li=lineInputs(lineControls[1]);li[3].value="4";li[4].value="120";
+ f.submit();eq(state().quotes[0].total,102300);eq(state().jobs.length,0);
+ click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();eq(state().quotes[0].status,"Sent");eq(state().jobs.length,0);
+ click("ops-hub1","Customer approval");f=firstForm("ops-hub1");set(f,"reference","Demo email");f.submit();eq(state().jobs[0].status,"Awaiting scheduling");
+ click("ops-hub2","Schedule");f=firstForm("ops-hub2");set(f,"technician","Test technician");f.submit();eq(state().jobs[0].status,"Scheduled");
+ click("ops-field0","Start");eq(state().jobs[0].status,"In progress");
+ f=firstForm("ops-field5");set(f,"jobId","WO-001");set(f,"hours","2");set(f,"detail","Installation");f.submit();eq(state().jobs[0].timeEntries[0].hours,200);
+ f=firstForm("ops-field2");set(f,"itemId","P-001");set(f,"jobId","WO-001");set(f,"quantity","2");set(f,"reference","Job test");f.submit();eq(ops.stock(state(),"P-001"),600);
+ click("ops-field0","Complete");click("ops-field0","Confirm completion");eq(state().jobs[0].status,"Completed");
+ click("ops-hub2","Create invoice draft");eq(state().invoices[0].total,102300);eq(get("summary-invoices").textContent,"1");
+ const saved=stored["nordek.demo.v2"];fail=true;click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","No save");f.submit();eq(stored["nordek.demo.v2"],saved);eq(get("demo-message").textContent,"Not saved: quota");fail=false;
+ events.storage({key:"nordek.demo.v2"});eq(get("summary-invoices").textContent,"1");stored["nordek.demo.v2"]="invalid";events.storage({key:"nordek.demo.v2"});eq(get("summary-invoices").textContent,"—");eq(stored["nordek.demo.v1"],old);eq(stored["nordek.demo.v2"],"invalid");
  return count;
 }
-console.log(appTest(core,fs.readFileSync(path.join(__dirname,"..","assets/app.js"),"utf8"))+" application mocked DOM assertions passed");
+console.log(test()+" operations UI mocked DOM assertions passed");

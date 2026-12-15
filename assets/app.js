@@ -1,51 +1,208 @@
 "use strict";
 (() => {
- const api=NordekCore,key="nordek.demo.v1",get=id=>document.getElementById(id);
- const money=v=>new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(v/100);
- const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
- const read=()=>{const raw=localStorage.getItem(key);return api.validate(raw===null?api.initial():JSON.parse(raw));};
+ const api=NordekOps, key="nordek.demo.v2", oldKey="nordek.demo.v1";
+ const get=id=>document.getElementById(id), money=v=>v==null?"Not set":new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(v/100);
+ const units=v=>String(v/100), fieldMoney=v=>v==null?"":(v/100).toFixed(2);
+ const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
+ const now=()=>new Date().toISOString();
+ let state=null;
+ const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(cls)e.className=cls;return e;};
+ const append=(root,...items)=>{root.append(...items.filter(x=>x!==null&&x!==undefined));return root;};
+ function icon(name){const i=node("img",null,"action-icon");i.src="assets/icons/actions/"+name+".svg";i.alt="";i.width=24;i.height=24;return i;}
+ function button(label,fn,asset="check",cls=""){const b=node("button",null,cls);b.type="button";append(b,icon(asset),node("span",label));b.addEventListener("click",fn);return b;}
+ function link(label,route,asset="forward"){const a=node("a",null,"button-link");a.href="#"+route;return append(a,icon(asset),node("span",label));}
+ function panel(title,...items){const p=node("div",null,"panel");if(title)p.append(node("h2",title));return append(p,...items);}
  function msg(text,error=false){get("demo-message").textContent=text;get("demo-message").classList.toggle("error",error);}
- function change(fn,text){try{const s=api.validate(fn(read()));localStorage.setItem(key,JSON.stringify(s));render(s);msg(text);return true;}catch(e){msg("Not saved: "+e.message,true);return false;}}
- function button(label,fn,asset){const b=node("button");b.type="button";if(asset){const img=node("img");img.className="action-icon";img.src="assets/icons/actions/"+asset+".svg";img.alt="";img.width=24;img.height=24;b.append(img);}b.append(node("span",label));b.addEventListener("click",fn);return b;}
- function table(id,headers,rows){
-  const root=get(id);root.replaceChildren();
-  if(!rows.length){root.append(node("p","No demo records yet."));return;}
-  const wrap=node("div"),t=node("table"),head=node("thead"),hr=node("tr"),body=node("tbody");wrap.className="scroll";
-  headers.forEach(h=>{const th=node("th",h);th.scope="col";hr.append(th);});head.append(hr);
-  for(const row of rows){const tr=node("tr");for(const v of row){const td=node("td");if(v instanceof Node)td.append(v);else td.textContent=v;tr.append(td);}body.append(tr);}
-  t.append(head,body);wrap.append(t);root.append(wrap);
+ function read(){const raw=localStorage.getItem(key);if(raw!==null)return api.validate(JSON.parse(raw));const old=localStorage.getItem(oldKey);return old===null?api.initial():api.migrate(JSON.parse(old));}
+ function write(fn,success){
+  let next;
+  try{next=api.validate(fn(read()));localStorage.setItem(key,JSON.stringify(next));}
+  catch(e){msg("Not saved: "+e.message,true);return false;}
+  state=next;
+  try{render();msg(success);}
+  catch(e){msg("Saved, but the display could not refresh: "+e.message+". Reload this page.",true);}
+  return true;
  }
- function render(s){
-  const name=id=>s.customers.find(c=>c.id===id).name;
-  const quote=id=>s.quotes.find(q=>q.id===id);
-  for(const f of document.querySelectorAll(".quote-form")){
-   const select=f.elements.customer,previous=select.value;
-   select.replaceChildren(new Option("Select fictional customer",""));
-   s.customers.forEach(c=>select.add(new Option(c.name,c.id)));
-   if(s.customers.some(c=>c.id===previous))select.value=previous;
+ function form(title,fields,onSubmit,opts={}){
+  const f=node("form",null,"record-form"),grid=node("div",null,"form-grid"),controls={};
+  const actions=node("div",null,"action-row");
+  for(const d of fields){
+   const label=node("label",null,d.wide?"field-wide":""),caption=node("span",d.label+(d.required?" *":""));
+   let input;
+   if(d.type==="select"){input=node("select");for(const [value,text] of d.options||[])input.add(new Option(text,value));}
+   else if(d.type==="textarea"){input=node("textarea");input.rows=3;}
+   else{input=node("input");input.type=d.type||"text";}
+   input.name=d.name;input.value=d.value??"";input.required=Boolean(d.required);
+   if(d.maxLength)input.maxLength=d.maxLength;
+   if(d.type==="number"){input.min=d.min??"0";input.max=d.max??"1000000";input.step=d.step??"0.01";}
+   if(d.readOnly)input.readOnly=true;
+   if(d.onChange)input.addEventListener("change",()=>d.onChange(controls));
+   controls[d.name]=input;append(label,caption,input);grid.append(label);
   }
-  table("customers-data",["ID","Customer"],s.customers.map(c=>[c.id,c.name]));
-  for(const p of ["hub","field"]){
-   table(p+"-quotes",["Quote","Customer","Description","Total incl. GST","Action"],s.quotes.map(q=>[q.id,name(q.customerId),q.description,money(q.total),s.jobs.some(j=>j.quoteId===q.id)?"Accepted":button("Accept & create job",()=>change(x=>api.accept(x,q.id),"Demo work order created."),"check")]));
-   table(p+"-jobs",["Job","Quote","Customer","Description","Status","Action"],s.jobs.map(j=>{
-    const q=quote(j.quoteId),hasInvoice=s.invoices.some(i=>i.jobId===j.id);
-    const a=j.status==="Completed"?(hasInvoice?"Draft created":button("Create invoice draft",()=>change(x=>api.invoice(x,j.id),"Invoice draft created."),"add")):button(j.status==="Scheduled"?"Start job":"Complete job",()=>change(x=>api.advance(x,j.id),"Job status updated."),j.status==="Scheduled"?"start":"check");
-    return [j.id,q.id,name(q.customerId),q.description,j.status,a];
-   }));
-   table(p+"-invoices",["Draft","Work order","Customer","Total incl. GST","Status"],s.invoices.map(i=>{const q=quote(s.jobs.find(j=>j.id===i.jobId).quoteId);return [i.id,i.jobId,name(q.customerId),money(q.total),"Draft only"];}));
+  if(title)f.append(node("h3",title));
+  f.append(grid);
+  const extra=opts.extra?opts.extra(controls):null;if(extra)f.append(extra);
+  const submit=button(opts.submit||"Save",()=>{},opts.asset||"save","button-primary");submit.type="submit";
+  actions.append(submit);if(opts.cancel)actions.append(button("Cancel",opts.cancel,"close"));
+  f.append(actions);
+  f.addEventListener("submit",e=>{e.preventDefault();try{const values=Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value]));onSubmit(values);}catch(err){msg("Not saved: "+err.message,true);}});
+  return {element:f,controls};
+ }
+ function section(id){const r=get("ops-"+id);r.replaceChildren();return r;}
+ function editor(root,title,make){const p=panel(title);root.prepend(p);p.append(make(()=>p.remove()));p.scrollIntoView({block:"nearest"});}
+ function actionGroup(...items){return append(node("div",null,"row-actions"),...items);}
+ function table(title,headers,rows,options={}){
+  // Rows carry display values and search text; cap visible records, not stored records.
+  const p=panel(title),bar=node("div",null,"table-toolbar"),search=node("input"),count=node("span",null,"result-count"),prev=button("Previous",()=>{page--;draw();},"back"),next=button("Next",()=>{page++;draw();},"forward"),content=node("div",null,"scroll");
+  search.type="search";search.placeholder="Search records";search.setAttribute("aria-label","Search "+title);let page=0;const size=15;
+  append(bar,search,count,prev,next);p.append(bar,content);
+  function draw(){
+   const term=search.value.trim().toLowerCase(),list=rows.filter(r=>r.search.toLowerCase().includes(term));
+   const pages=Math.max(1,Math.ceil(list.length/size));page=Math.max(0,Math.min(page,pages-1));
+   count.textContent=list.length+" records · "+(page+1)+"/"+pages;prev.disabled=page===0;next.disabled=page>=pages-1;
+   content.replaceChildren();
+   if(!list.length){content.append(node("p","No matching records."));return;}
+   const t=node("table"),h=node("thead"),hr=node("tr"),body=node("tbody");
+   for(const v of headers){const th=node("th",v);th.scope="col";hr.append(th);}h.append(hr);
+   for(const row of list.slice(page*size,(page+1)*size)){const tr=node("tr");for(const v of row.cells){const td=node("td");if(v instanceof Node)td.append(v);else td.textContent=v??"";tr.append(td);}body.append(tr);}
+   append(t,h,body);content.append(t);
   }
-  const counts={customers:s.customers.length,quotes:s.quotes.length,jobs:s.jobs.filter(j=>j.status!=="Completed").length,invoices:s.invoices.length};
-  for(const [key,value] of Object.entries(counts))get("summary-"+key).textContent=String(value);
+  search.addEventListener("input",()=>{page=0;draw();});draw();return p;
+ }
+ const row=(cells,search)=>({cells,search:search??cells.filter(v=>!(v instanceof Node)).join(" ")});
+ const newest=a=>[...a].reverse();
+ const customerFields=[["name","Customer / company name",160,true],["contact","Contact person",120],["email","Email",160],["phone","Phone",50],["abn","ABN (optional)",30],["billingAddress","Billing address",500],["siteAddress","Default service site",500],["notes","Customer notes",1000]];
+ function customerForm(c,close){return form(c?"Edit "+c.id:"New customer",customerFields.map(([name,label,maxLength,required])=>({name,label,maxLength,required,value:c?.[name]??"",type:["billingAddress","siteAddress","notes"].includes(name)?"textarea":name==="email"?"email":name==="phone"?"tel":"text",wide:["billingAddress","siteAddress","notes"].includes(name)})),v=>write(s=>api.saveCustomer(s,v,c?.id||""),c?"Customer updated.":"Customer created."),{cancel:close}).element;}
+ function customers(){
+  const root=section("hub0");
+  root.append(panel("Customer register",button("New customer",()=>editor(root,"Customer details",close=>customerForm(null,close)),"add","button-primary")));
+  root.append(table("Customers",["ID","Customer","Contact","Phone / email","Service site","Actions"],newest(state.customers).map(c=>row([c.id,c.name,c.contact||"Not set",[c.phone,c.email].filter(Boolean).join(" / ")||"Not set",c.siteAddress||"Not set",button("View / edit",()=>editor(root,"Customer details",close=>customerForm(c,close)),"edit")],Object.values(c).join(" ")))));
+ }
+ const itemFields=[["sku","SKU",50,true],["name","Item description",160,true],["category","Category",80],["unit","Unit",30,true],["location","Stock location",100,true],["supplier","Supplier reference",160],["notes","Item notes",500]];
+ function itemForm(i,close){const defs=itemFields.map(([name,label,maxLength,required])=>({name,label,maxLength,required,value:i?.[name]??"",wide:name==="notes",type:name==="notes"?"textarea":"text"}));
+  defs.push({name:"cost",label:"Unit cost ex GST ($)",type:"number",value:fieldMoney(i?.cost)},{name:"sale",label:"Unit selling price ex GST ($)",type:"number",value:fieldMoney(i?.sale)},{name:"reorder",label:"Reorder level",type:"number",value:i?units(i.reorder):"0",required:true});
+  return form(i?"Edit "+i.id:"New inventory item",defs,v=>write(s=>api.saveItem(s,v,i?.id||""),i?"Inventory item updated.":"Item created. Record a receipt to add stock."),{cancel:close}).element;
+ }
+ const itemOptions=()=>[["","Select item"],...state.items.map(i=>[i.id,i.sku+" · "+i.name+" ("+units(api.stock(state,i.id))+" "+i.unit+")"])];
+ const jobOptions=(predicate)=>[["","Select work order"],...state.jobs.filter(predicate).map(j=>[j.id,j.id+" · "+quoteFor(j).description])];
+ function stockForm(i,close,jobMode=false,receiptOnly=false){
+  const defs=[{name:"itemId",label:"SKU / stock item",type:"select",required:true,options:itemOptions(),value:i?.id||""}];
+  if(jobMode)defs.push({name:"jobId",label:"In-progress work order",type:"select",required:true,options:jobOptions(j=>j.status==="In progress")});
+  if(!jobMode&&!receiptOnly)defs.push({name:"kind",label:"Movement",type:"select",required:true,options:["Receipt","Issue","Adjustment in","Adjustment out"].map(x=>[x,x])});
+  defs.push({name:"quantity",label:"Quantity",type:"number",required:true,min:"0.01",value:"1"},{name:"reference",label:"Delivery, reason or job reference",required:true,maxLength:200,wide:true});
+  return form(jobMode?"Record parts used":receiptOnly?"Record goods receipt":"Record stock movement",defs,v=>write(s=>api.movement(s,v.itemId,jobMode?"Job usage":receiptOnly?"Receipt":v.kind,v.quantity,v.reference,now(),jobMode?v.jobId:null),"Stock movement recorded."),{cancel:close,asset:"check"}).element;
+ }
+ function stockTable(root,edit=false,lowOnly=false){
+  const list=state.items.filter(i=>!lowOnly||api.stock(state,i.id)<=i.reorder);
+  return table(lowOnly?"At or below reorder level":"Inventory",["SKU","Description","Location","On hand","Reorder","Cost ex GST","Sell ex GST","Supplier",...(edit?["Actions"]:[])],list.map(i=>row([i.sku,i.name,i.location,units(api.stock(state,i.id))+" "+i.unit,units(i.reorder),money(i.cost),money(i.sale),i.supplier||"Not set",...(edit?[actionGroup(button("Edit",()=>editor(root,"Item details",close=>itemForm(i,close)),"edit"),button("Movement",()=>editor(root,"Stock movement",close=>stockForm(i,close)),"add"))]:[])],Object.values(i).join(" "))));
+ }
+ function movementTable(items=state.movements){return table("Stock movement history",["ID","Date","SKU","Movement","Quantity","Job","Reference","Cost at movement"],newest(items).map(m=>row([m.id,m.at?m.at.slice(0,10):"Opening",state.items.find(i=>i.id===m.itemId).sku,m.kind,(m.delta>0?"+":"")+units(m.delta),m.jobId||"—",m.reference,money(m.unitCost)])));}
+ function inventory(){
+  let r=section("hub4");r.append(panel("Inventory register",actionGroup(button("New item",()=>editor(r,"Item details",close=>itemForm(null,close)),"add","button-primary"),button("Stock movement",()=>editor(r,"Stock movement",close=>stockForm(null,close)),"add"))),stockTable(r,true),movementTable());
+  r=section("field3");r.append(stockTable(r));
+  r=section("field2");r.append(panel("Manual stock usage",stockForm(null,null,true)),movementTable(state.movements.filter(m=>m.kind==="Job usage")));
+  r=section("hub5");r.append(panel("Goods receipt",stockForm(null,null,false,true)),stockTable(r,false,true),movementTable(state.movements.filter(m=>m.kind==="Receipt")));
+ }
+ function quoteForm(q,close){
+  const linesRoot=node("div",null,"quote-lines"),total=node("output",null,"quote-total"),lines=[];
+  function update(){
+   try{const subtotals=lines.map(l=>{const qty=api.amount(l.quantity.value,10000),price=api.amount(l.unitPrice.value);return {total:Math.round(qty*price/100)};});const t=api.sums(subtotals);total.textContent="Subtotal "+money(t.subtotal)+" · GST "+money(t.gst)+" · Total "+money(t.total);}
+   catch{total.textContent="Enter valid line quantities and prices.";}
+  }
+  function addLine(l={}){
+   const entry=node("div",null,"quote-line"),controls={};
+   const defs=[{name:"type",label:"Type",type:"select",options:["Material","Labour","Service"].map(x=>[x,x]),value:l.type||"Material"},{name:"itemId",label:"Optional stock item",type:"select",options:[["","Manual line"],...state.items.map(i=>[i.id,i.sku+" · "+i.name])],value:l.itemId||""},{name:"description",label:"Line description",required:true,maxLength:200,value:l.description||""},{name:"quantity",label:"Quantity / hours",type:"number",required:true,min:"0.01",max:"10000",value:l.quantity==null?"1":units(l.quantity)},{name:"unitPrice",label:"Unit price ex GST ($)",type:"number",required:true,value:l.unitPrice==null?"":fieldMoney(l.unitPrice)}];
+   for(const d of defs){const label=node("label"),input=node(d.type==="select"?"select":"input");if(d.type==="select"){for(const [v,t] of d.options)input.add(new Option(t,v));}else{input.type=d.type||"text";if(d.type==="number"){input.step="0.01";input.min=d.min||"0";input.max=d.max||"1000000";}if(d.maxLength)input.maxLength=d.maxLength;}input.value=d.value;input.required=Boolean(d.required);controls[d.name]=input;append(label,node("span",d.label),input);entry.append(label);input.addEventListener("input",update);}
+   controls.itemId.addEventListener("change",()=>{const i=state.items.find(i=>i.id===controls.itemId.value);if(i){controls.type.value="Material";controls.description.value=i.name;controls.unitPrice.value=fieldMoney(i.sale);update();}});
+   controls.type.addEventListener("change",()=>{if(controls.type.value!=="Material")controls.itemId.value="";});
+   entry.append(button("Remove line",()=>{if(lines.length===1){msg("A quote needs at least one line.",true);return;}lines.splice(lines.indexOf(controls),1);entry.remove();update();},"delete"));
+   lines.push(controls);linesRoot.append(entry);update();
+  }
+  const defs=[{name:"customerId",label:"Customer",type:"select",required:true,options:[["","Select customer"],...state.customers.map(c=>[c.id,c.name])],value:q?.customerId||"",onChange:controls=>{const c=state.customers.find(c=>c.id===controls.customerId.value);if(c&&!controls.siteAddress.value)controls.siteAddress.value=c.siteAddress;}},{name:"description",label:"Job title / scope",required:true,maxLength:200,value:q?.description||""},{name:"issued",label:"Quotation date",type:"date",required:true,value:q?.issued||today()},{name:"validUntil",label:"Valid until",type:"date",value:q?.validUntil||""},{name:"reference",label:"Customer RFQ / reference",maxLength:120,value:q?.reference||""},{name:"siteAddress",label:"Service site address",type:"textarea",maxLength:500,wide:true,value:q?.siteAddress||""},{name:"terms",label:"Scope details / terms / exclusions",type:"textarea",maxLength:1000,wide:true,value:q?.terms||""}];
+  const f=form(q?"Edit draft "+q.id:"Prepare quotation",defs,v=>{v.lines=lines.map(l=>Object.fromEntries(Object.entries(l).map(([k,input])=>[k,input.value])));write(s=>api.saveQuote(s,v,q?.id||""),"Quotation draft saved. Record sending before customer approval.");},{cancel:close,submit:"Save quotation draft",extra:()=>{const box=node("div",null,"quote-line-editor");append(box,node("h3","Line items"),linesRoot,button("Add line",()=>{if(lines.length<50)addLine();else msg("Maximum 50 quote lines.",true);},"add"),total);return box;}});
+  (q?.lines||[{type:"Material"},{type:"Labour",description:"Labour"}]).forEach(addLine);
+  return f.element;
+ }
+ const quoteFor=j=>state.quotes.find(q=>q.id===j.quoteId);
+ function quoteDetail(q){
+  const box=node("div"),c=q.customerSnapshot;
+  append(box,node("h3",q.id+" · "+q.description),node("p",q.status+(q.legacy?" · Legacy record (approval evidence may be unavailable)":"")),node("p","Customer: "+c.name+" | Contact: "+(c.contact||"Not set")+" | "+(c.email||"No email")),node("p","Billing: "+(c.billingAddress||"Not set")),node("p","Site: "+(q.siteAddress||"Not set")),node("p","Issued: "+(q.issued||"Unknown")+" · Valid until: "+(q.validUntil||"Not set")+" · RFQ: "+(q.reference||"Not set")),node("p",q.terms||"No terms recorded."));
+  box.append(table("Quotation lines",["Type","Description","Quantity","Rate ex GST","Line total"],q.lines.map(l=>row([l.type,l.description,units(l.quantity),money(l.unitPrice),money(l.total)]))));
+  box.append(node("p","Subtotal "+money(q.subtotal)+" · GST "+money(q.gst)+" · Total "+money(q.total),"quote-total"));
+  if(q.sentOn)box.append(node("p","Marked sent: "+q.sentOn));
+  if(q.approval)box.append(node("p","Customer approval: "+q.approval.on+" · "+q.approval.reference));
+  if(q.decline)box.append(node("p","Declined: "+q.decline.on+" · "+q.decline.reason));
+  const j=state.jobs.find(j=>j.quoteId===q.id);if(j)box.append(link("Work order "+j.id,"hub2"));
+  return box;
+ }
+ function quoteAction(root,q,mode){
+  if(mode==="view")return editor(root,"Quotation detail",close=>append(node("div"),quoteDetail(q),button("Close",close,"close")));
+  if(mode==="edit")return editor(root,"Quotation editor",close=>quoteForm(q,close));
+  const labels={send:"Record external sending",approve:"Record customer go-ahead",decline:"Record customer decline"};
+  editor(root,labels[mode],close=>{
+   const box=node("div");
+   box.append(node("p",q.id+" · "+q.customerSnapshot.name+" · "+money(q.total)));
+   const defs=[{name:"on",label:mode==="send"?"Date sent":"Customer decision date",type:"date",value:today(),required:true}];
+   if(mode!=="send")defs.push({name:"reference",label:mode==="approve"?"Approval evidence / PO / email reference":"Reason for decline",type:"textarea",required:true,maxLength:200,wide:true});
+   const note=mode==="approve"?"Confirm the customer has actually authorised this work. Saving creates exactly one work order awaiting scheduling.":mode==="send"?"This records sending only; NORDEK does not send an email.":"Declining does not create a work order.";
+   box.append(node("p",note),form("",defs,v=>write(s=>mode==="send"?api.send(s,q.id,v.on):mode==="approve"?api.approve(s,q.id,v.on,v.reference):api.decline(s,q.id,v.on,v.reference),mode==="approve"?"Customer approval recorded. Work order created, awaiting scheduling.":mode==="send"?"Quotation marked sent.":"Quotation declined."),{cancel:close,submit:labels[mode],asset:"check"}).element);return box;
+  });
+ }
+ function quotes(){
+  for(const id of ["hub1","field1"]){const r=section(id);r.append(panel("Quotations",button("New quotation",()=>editor(r,"Quotation editor",close=>quoteForm(null,close)),"add","button-primary")));
+   r.append(table("Quotation register",["Quote","Customer","Scope","Date","Status","Total inc GST","Actions"],newest(state.quotes).map(q=>row([q.id,q.customerSnapshot.name,q.description,q.issued||"Unknown",q.status,money(q.total),actionGroup(button("View",()=>quoteAction(r,q,"view"),"info"),q.status==="Draft"?button("Edit",()=>quoteAction(r,q,"edit"),"edit"):null,q.status==="Draft"?button("Mark sent",()=>quoteAction(r,q,"send"),"check"):null,q.status==="Sent"?button("Customer approval",()=>quoteAction(r,q,"approve"),"check"):null,q.status==="Sent"?button("Decline",()=>quoteAction(r,q,"decline"),"close"):null)]))));}
+ }
+ function jobDetail(j){
+  const q=quoteFor(j),box=node("div");append(box,node("h3",j.id+" · "+q.description),node("p",j.status+" · Quote "+q.id),node("p","Customer: "+q.customerSnapshot.name+" · "+(q.customerSnapshot.contact||"Contact not set")+" · "+(q.customerSnapshot.phone||"No phone")),node("p","Site: "+(q.siteAddress||q.customerSnapshot.siteAddress||"Not set")),node("p","Approval: "+(q.approval?q.approval.on+" · "+q.approval.reference:"Legacy record; evidence unavailable")),node("p","Scheduled: "+(j.scheduledDate||"Not scheduled")+" · Technician: "+(j.technician||"Unassigned")),node("p","Instructions: "+(j.instructions||"Not set")));
+  box.append(table("Approved quote scope",["Type","Description","Quantity"],q.lines.map(l=>row([l.type,l.description,units(l.quantity)]))));
+  box.append(table("Job notes",["Date","Note"],newest(j.notes).map(n=>row([n.at,n.text]))),table("Labour entries",["Date","Hours","Work performed"],newest(j.timeEntries).map(t=>row([t.on,units(t.hours),t.detail]))),movementTable(state.movements.filter(m=>m.jobId===j.id)));
+  return box;
+ }
+ function scheduleForm(j,close){return form("Schedule "+j.id,[{name:"scheduledDate",label:"Scheduled date",type:"date",value:j.scheduledDate||today(),required:true},{name:"technician",label:"Assigned technician",value:j.technician,required:true,maxLength:120},{name:"instructions",label:"Site instructions / work requirements",type:"textarea",value:j.instructions,maxLength:1000,wide:true}],v=>write(s=>api.schedule(s,j.id,v),"Work order scheduled."),{cancel:close,submit:"Save schedule"}).element;}
+ function jobTable(root,title,list,mode){
+  return table(title,["Work order","Quote","Customer","Scope","Date","Technician","Status","Actions"],list.map(j=>{const q=quoteFor(j),billed=state.invoices.some(i=>i.jobId===j.id),actions=[button("Open",()=>editor(root,"Work order detail",close=>append(node("div"),jobDetail(j),button("Close",close,"close"))),"info")];
+   if(["Awaiting scheduling","Scheduled"].includes(j.status)&&mode!=="field")actions.push(button(j.status==="Scheduled"?"Reschedule":"Schedule",()=>editor(root,"Scheduling",close=>scheduleForm(j,close)),"edit"));
+   if(j.status==="Scheduled")actions.push(button("Start",()=>write(s=>api.advance(s,j.id),"Job started."),"start"));
+   if(j.status==="In progress")actions.push(link("Log hours","field5"),link("Use parts","field2"),link("Notes","field7"),button("Complete",()=>editor(root,"Complete job",close=>append(node("div"),node("p","Confirm all fictional work, time and parts have been recorded for "+j.id+". Completion makes job entries read-only."),button("Confirm completion",()=>write(s=>api.advance(s,j.id),"Work order completed."),"check"),button("Cancel",close,"close"))),"check"));
+   if(j.status==="Completed"&&!billed)actions.push(button("Create invoice draft",()=>write(s=>api.invoice(s,j.id),"Invoice draft created at approved quote value."),"add"));
+   return row([j.id,q.id,q.customerSnapshot.name,q.description,j.scheduledDate||"Not scheduled",j.technician||"Unassigned",j.status,actionGroup(...actions)]);}));
+ }
+ function jobs(){
+  for(const [id,mode,title] of [["hub2","hub","Work order register"],["field0","field","My jobs"],["hub3","hub","Scheduling queue"],["field11","field","Scheduled work"]]){
+   const r=section(id);let list=newest(state.jobs);
+   if(id==="hub3")list=list.filter(j=>["Awaiting scheduling","Scheduled"].includes(j.status));
+   if(id==="field11")list=list.filter(j=>j.scheduledDate&&j.status!=="Completed").sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate));
+   if(id==="field0")r.append(panel("Technician tools",actionGroup(link("Log hours","field5"),link("Use parts","field2"),link("Job notes","field7"))));
+   r.append(jobTable(r,title,list,mode));
+  }
+  const notes=section("field7");notes.append(panel("Add a job note",form("",[{name:"jobId",label:"Work order",type:"select",required:true,options:jobOptions(j=>j.status!=="Completed")},{name:"text",label:"Note",type:"textarea",wide:true,required:true,maxLength:1000}],v=>write(s=>api.note(s,v.jobId,v.text,now()),"Job note saved."),{submit:"Save note"}).element),table("All job notes",["Work order","Timestamp","Note"],newest(state.jobs.flatMap(j=>j.notes.map(n=>row([j.id,n.at,n.text]))))));
+  const timeRows=()=>newest(state.jobs.flatMap(j=>j.timeEntries.map(t=>row([j.id,j.technician||"Unassigned",t.on,units(t.hours),t.detail]))));
+  for(const id of ["hub9","field5"]){const r=section(id);r.append(panel("Record labour",form("",[{name:"jobId",label:"In-progress work order",type:"select",required:true,options:jobOptions(j=>j.status==="In progress")},{name:"on",label:"Work date",type:"date",required:true,value:today()},{name:"hours",label:"Hours",type:"number",required:true,min:"0.01",max:"24"},{name:"detail",label:"Work performed",type:"textarea",wide:true,required:true,maxLength:300}],v=>write(s=>api.time(s,v.jobId,v.on,v.hours,v.detail),"Labour entry saved."),{submit:"Save hours"}).element),table("Labour register",["Work order","Assigned technician","Date","Hours","Details"],timeRows()));}
+ }
+ function invoices(){
+  for(const id of ["hub6","field9"]){const r=section(id);r.append(table("Invoice draft register",["Draft","Work order","Customer","Subtotal","GST","Total","Status"],newest(state.invoices).map(i=>{const j=state.jobs.find(j=>j.id===i.jobId),q=quoteFor(j);return row([i.id,j.id,q.customerSnapshot.name,money(i.subtotal),money(i.gst),money(i.total),"Draft only"]);})),panel("Billing basis",node("p","Drafts use approved quotation values. Actual job hours and material use are recorded separately; variations, tax invoices, payment, credit notes and accounting reconciliation are not implemented.")));}
+ }
+ function metrics(title,values){const grid=node("div",null,"summary-grid");for(const [label,value] of values)grid.append(append(node("div",null,"summary-card"),node("span",label),node("strong",value,"summary-value")));return panel(title,grid);}
+ function executive(){
+  const statuses=["Draft","Sent","Accepted","Declined"];
+  const counts=statuses.map(status=>{const qs=state.quotes.filter(q=>q.status===status);return [status,qs.length,money(qs.reduce((n,q)=>n+q.total,0))];});
+  const accepted=state.quotes.filter(q=>q.status==="Accepted").reduce((n,q)=>n+q.subtotal,0),drafts=state.invoices.reduce((n,i)=>n+i.subtotal,0),open=state.jobs.filter(j=>j.status!=="Completed").length;
+  for(const id of ["executive0","executive1","executive2"]){const r=section(id);r.append(metrics("Quoted and draft values (ex GST)",[["Accepted quotation value",money(accepted)],["Invoice draft value",money(drafts)],["Recognised revenue","Not available"],["Actual profit","Not available"]]),panel("Financial limitations",node("p","No accounting ledger, payments or recognised revenue. These values are not revenue or profit.")));}
+  section("executive6").append(table("Quotation pipeline",["Status","Count","Value inc GST"],counts.map(x=>row(x))));
+  let value=0,unknown=0;const items=state.items.map(i=>{const qty=api.stock(state,i.id),v=i.cost===null?null:Math.round(qty*i.cost/100);if(v===null&&qty>0)unknown++;else if(v!==null)value+=v;return row([i.sku,i.name,units(qty),money(i.cost),v===null?"Unknown":money(v)]);});
+  section("executive7").append(metrics("Inventory valuation (ex GST)",[["Known cost value",money(value)],["Positive stock, cost unknown",String(unknown)],["Items",String(state.items.length)]]),table("Stock cost detail",["SKU","Item","On hand","Unit cost","Known value"],items));
+  section("executive11").append(metrics("Operational counts",[["Customers",String(state.customers.length)],["Open jobs",String(open)],["Completed jobs",String(state.jobs.filter(j=>j.status==="Completed").length)],["Invoice drafts",String(state.invoices.length)]]),table("Quotation pipeline",["Status","Count","Value inc GST"],counts.map(x=>row(x))));
+ }
+ function render(){
+  customers();quotes();jobs();inventory();invoices();executive();
+  const counts={customers:state.customers.length,quotes:state.quotes.length,jobs:state.jobs.filter(j=>j.status!=="Completed").length,invoices:state.invoices.length};
+  for(const [k,v] of Object.entries(counts))get("summary-"+k).textContent=String(v);
   get("workflow-stats").textContent=counts.customers+" demo customers | "+counts.quotes+" quotations | "+counts.jobs+" open jobs | "+counts.invoices+" invoice drafts";
  }
- function sync(){try{render(read());}catch(e){for(const key of ["customers","quotes","jobs","invoices"])get("summary-"+key).textContent="—";get("workflow-stats").textContent="Demo counts unavailable";msg("Storage unavailable or invalid: "+e.message+". No records overwritten.",true);}}
- get("customer-form").addEventListener("submit",e=>{e.preventDefault();const f=e.currentTarget;if(change(s=>api.customer(s,f.elements.customerName.value),"Fictional customer saved."))f.reset();});
- for(const f of document.querySelectorAll(".quote-form")){
-  const update=()=>{try{const q=api.price(f.elements.materials.value,f.elements.hours.value,f.elements.rate.value);f.querySelector("output").textContent="Subtotal "+money(q.subtotal)+" | GST "+money(q.gst)+" | Total "+money(q.total);}catch(e){f.querySelector("output").textContent=e.message;}};
-  f.addEventListener("input",update);
-  f.addEventListener("submit",e=>{e.preventDefault();const v=f.elements;if(change(s=>api.quote(s,v.customer.value,v.description.value,v.materials.value,v.hours.value,v.rate.value),"Demo quotation saved.")){f.reset();update();}});
-  update();
+ function sync(){
+  try{state=read();render();}
+  catch(e){state=null;for(const el of document.querySelectorAll("[id^='ops-']"))el.replaceChildren(node("p","Data unavailable. Existing records have not been overwritten.","error"));for(const k of ["customers","quotes","jobs","invoices"])get("summary-"+k).textContent="—";get("workflow-stats").textContent="Demo records unavailable";msg("Unable to load demo records: "+e.message,true);}
  }
- window.addEventListener("storage",e=>{if(e.key===key||e.key===null)sync();});
+ window.addEventListener("storage",e=>{if(e.key===key||e.key===oldKey||e.key===null)sync();});
  sync();
 })();
