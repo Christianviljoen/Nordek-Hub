@@ -19,10 +19,21 @@ function catalogueFactory(base){
   req(types.includes(v.type),"Select a catalogue resource type.");
   return {code:str(v.code,50,true).toUpperCase(),name:str(v.name,160,true),type:v.type,unit:str(v.unit,30,true),cost:money(v.cost),sale:money(v.sale),notes:str(v.notes??"",500),active:v.active!==false};
  }
+ function referenced(s,sourceId){
+  return s.packages.some(p=>p.components.some(c=>c.sourceId===sourceId))||
+   s.quotes.some(q=>q.lines.some(l=>l.itemId===sourceId||l.resourceSnapshot?.sourceId===sourceId||l.packageSnapshot?.components.some(c=>c.sourceId===sourceId)))||
+   s.jobs.some(j=>j.timeEntries.some(t=>t.costResource?.sourceId===sourceId)||(j.resourceUsage??[]).some(r=>r.resourceSnapshot.sourceId===sourceId));
+ }
+ function saveItem(s,v,editId=""){
+  if(editId){const old=find(s.items,editId);
+   if(old.unit!==String(v.unit??"").trim())req(!s.movements.some(m=>m.itemId===editId)&&!referenced(s,editId),"Stock unit is locked once used in a movement, quote or package. Create a new SKU for a different unit.");
+  }
+  return base.saveItem(s,v,editId);
+ }
  function saveResource(s,v,editId=""){
   const x=resourceValues(v);
   req(!s.resources.some(r=>r.code===x.code&&r.id!==editId),"Resource code already exists.");
-  if(editId){find(s.resources,editId);return replace(s,"resources",editId,{id:editId,...x});}
+  if(editId){const old=find(s.resources,editId);req(!referenced(s,editId)||(old.unit===x.unit&&old.type===x.type),"Resource type and unit are locked once referenced. Create a new resource for a different type or unit.");return replace(s,"resources",editId,{id:editId,...x});}
   return add(s,"resources",{id:id("R",s.resources),...x});
  }
  function source(s,sourceId,active=true){
@@ -145,7 +156,7 @@ function catalogueFactory(base){
   const d=new Date(v+"T00:00:00Z");req(Number.isFinite(+d)&&d.toISOString().slice(0,10)===v,"Enter a valid work date.");return v;
  }
  function time(s,jid,on,hours,detail,resourceId="",override=""){
-  const r=resourceId?source(s,resourceId):null;req(!r||r.type==="Labour","Select a labour resource.");
+  const r=resourceId?source(s,resourceId):null;req(!r||(r.type==="Labour"&&r.unit.toLowerCase()==="hour"),"Select a labour resource measured in hours.");
   const costRate=override===""||override==null?r?.cost??null:base.amount(override);
   const next=base.time(s,jid,on,hours,detail),j=find(next.jobs,jid),entries=j.timeEntries.slice();
   entries[entries.length-1]={...entries.at(-1),costRate,costResource:r};
@@ -227,7 +238,7 @@ function catalogueFactory(base){
    const tasks=quotePlan(find(s.quotes,j.quoteId)).tasks,seen=new Set();
    for(const t of j.timeEntries){
     if(t.costRate!==undefined)req(t.costRate===null||validNum(t.costRate),"Invalid actual labour rate.");
-    if(t.costResource){validateSource(t.costResource);req(t.costResource.type==="Labour"&&!t.costResource.sourceId.startsWith("P-"),"Invalid labour resource.");source(s,t.costResource.sourceId,false);}
+    if(t.costResource){validateSource(t.costResource);req(t.costResource.type==="Labour"&&t.costResource.unit.toLowerCase()==="hour"&&!t.costResource.sourceId.startsWith("P-"),"Invalid labour resource.");source(s,t.costResource.sourceId,false);}
    }
    if(j.resourceUsage!==undefined){
     req(Array.isArray(j.resourceUsage),"Invalid job resource usage.");
@@ -241,7 +252,7 @@ function catalogueFactory(base){
   }
   return s;
  }
- return {...base,initial,migrate,upgrade,validate,saveResource,savePackage,latest,source,previewPackage,saveQuote,revise,approve,quotePlan,customerView,setTask,time,recordJobResource,jobCosting,types,modes,presentations};
+ return {...base,initial,migrate,upgrade,validate,saveItem,saveResource,savePackage,latest,source,previewPackage,saveQuote,revise,approve,quotePlan,customerView,setTask,time,recordJobResource,jobCosting,types,modes,presentations};
 }
 const NordekCatalogue=catalogueFactory(typeof module!=="undefined"&&module.exports?require("./operations.js"):NordekOps);
 if(typeof module!=="undefined")module.exports=NordekCatalogue;

@@ -5,6 +5,8 @@ function tests(api,base){
  const day="2026-12-16",at=day+"T00:00:00.000Z";
  let s=api.initial();eq(s.version,3);eq(s.resources.length,5);eq(s.packages.length,1);
  let p=api.previewPackage(s,"PKG-001","500");eq(p.estimatedCost,21450);eq(p.sale,32500);
+ reject(()=>api.saveResource(s,{...s.resources[0],unit:"day",cost:"45",sale:""},"R-001"));
+ reject(()=>api.saveItem(s,{...s.items[0],unit:"each",cost:"100",sale:"150",reorder:"0"},"P-001"));
  p=api.previewPackage(s,"PKG-001","1000");eq(p.estimatedCost,35700);eq(p.sale,65000);
  const q={customerId:"C-001",description:"Mow lawn",issued:day,lines:[{packageId:"PKG-001",measurement:"500"}]};
  s=api.saveQuote(s,q);eq(s.quotes[0].total,35750);eq(s.quotes[0].lines.length,1);eq(api.quotePlan(s.quotes[0]).estimatedProfit,11050);eq(api.customerView(s.quotes[0]).lines[0].scope.length,5);
