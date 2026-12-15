@@ -1,5 +1,5 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/operations.js");
+const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/catalogue.js");
 function test(){
  let count=0;function eq(a,b){if(a!==b)throw Error("Expected "+b+", got "+a);count++;}
  class Node {
@@ -17,16 +17,21 @@ function test(){
  }
  class Option extends Node {constructor(text,value){super("option",text);this.value=value;}}
  const ids={},get=id=>ids[id]??(ids[id]=new Node("div")),document={getElementById:get,createElement:t=>new Node(t),querySelectorAll:()=>Object.entries(ids).filter(([k])=>k.startsWith("ops-")).map(([,v])=>v)};
- const events={},window={addEventListener:(k,fn)=>events[k]=fn};
+ const events={};let printCalls=0,closed=false;
+ document.baseURI="http://127.0.0.1:8768/index.html";
+ const printDoc={documentElement:{},head:new Node("head"),body:new Node("body"),createElement:t=>new Node(t)};
+ const printWin={document:printDoc,opener:{},print:()=>printCalls++,close:()=>{closed=true;}};
+ const window={addEventListener:(k,fn)=>events[k]=fn,open:()=>printWin};
+ class URLMock {constructor(path,base){this.href=base.slice(0,base.lastIndexOf("/")+1)+path;}}
  const legacy=require("../assets/core.js"),old=JSON.stringify(legacy.initial()),stored={"nordek.demo.v1":old};let fail=false;
  const localStorage={getItem:k=>stored[k]??null,setItem:(k,v)=>{if(fail)throw Error("quota");stored[k]=v;}};
  const app=fs.readFileSync(path.join(__dirname,"..","assets/app.js"),"utf8");
- new Function("NordekOps","document","window","localStorage","Node","Option",app)(ops,document,window,localStorage,Node,Option);
- const state=()=>JSON.parse(stored["nordek.demo.v2"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
+ new Function("NordekCatalogue","document","window","localStorage","Node","Option","URL",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL);
+ const state=()=>JSON.parse(stored["nordek.demo.v3"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
  const click=(root,label)=>{const b=all(get(root),x=>x.tag==="button"&&txt(x)===label)[0];if(!b)throw Error("Missing button "+label+" in "+root);b.click();};
  const firstForm=root=>all(get(root),n=>n.tag==="form")[0];
  const set=(f,k,v)=>{const e=all(f,n=>n.name===k)[0];if(!e)throw Error("Missing field "+k);e.value=v;};
- eq(get("summary-customers").textContent,"1");eq(stored["nordek.demo.v2"],undefined);eq(stored["nordek.demo.v1"],old);
+ eq(get("summary-customers").textContent,"1");eq(stored["nordek.demo.v3"],undefined);eq(stored["nordek.demo.v1"],old);
  click("ops-hub0","New customer");let f=firstForm("ops-hub0");set(f,"name","Fictional customer");set(f,"email","test@example.invalid");set(f,"contact","Test Contact");f.submit();
  eq(state().customers.length,2);eq(state().customers[1].contact,"Test Contact");eq(get("summary-customers").textContent,"2");eq(stored["nordek.demo.v1"],old);
  click("ops-hub4","Edit");f=firstForm("ops-hub4");set(f,"cost","100");set(f,"sale","150");f.submit();
@@ -61,9 +66,37 @@ function test(){
  click("ops-hub1","New quotation");click("ops-hub1","New quotation");eq(all(get("ops-hub1"),n=>n.tag==="form").length,1);f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Revision test");
  const rlines=all(f,n=>n.className==="quote-line");li=lineInputs(rlines[0]);li[2].value="Material";li[3].value="1";li[4].value="100";li=lineInputs(rlines[1]);li[3].value="1";li[4].value="120";f.submit();eq(state().quotes.length,2);
  click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();click("ops-hub1","Revise");f=firstForm("ops-hub1");set(f,"reference","Scope revised");f.submit();eq(state().quotes[1].status,"Superseded");eq(state().quotes[2].status,"Draft");eq(state().quotes[2].revisesQuoteId,"Q-002");eq(state().jobs.length,1);
+
+ // v0.7 catalogue + customer-visible quotation + operational checklist.
+ eq(state().packages.length,1);eq(state().resources.length,5);
+ click("ops-catalogue","New catalogue item");f=firstForm("ops-catalogue");set(f,"code","LAB-TECH");set(f,"name","Assembly labour");set(f,"unit","hour");set(f,"cost","50");set(f,"sale","100");f.submit();eq(state().resources.length,6);
+ click("ops-catalogue","New BOM / package");f=firstForm("ops-catalogue");set(f,"code","PANEL");set(f,"name","Panel assembly");set(f,"kind","BOM");set(f,"unit","each");set(f,"mode","Fixed");set(f,"rate","500");set(f,"scope","Build control panel\nTest panel");
+ let comp=all(f,n=>n.className==="package-component")[0];set(comp,"sourceId","P-001");set(comp,"quantity","2");f.submit();eq(state().packages.length,2);
+ click("ops-hub1","New package quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Lawn example");
+ let pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"packageId","PKG-001");set(pkg,"measurement","500");f.submit();
+ eq(state().quotes[3].total,35750);eq(state().quotes[3].lines.length,1);eq(ops.quotePlan(state().quotes[3]).estimatedCost,21450);
+ click("ops-hub1","Customer preview");let preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];
+ eq(txt(preview).includes("Complete Lawn Maintenance"),true);eq(txt(preview).includes("Edging along paths"),true);eq(txt(preview).includes("$325.00"),true);eq(txt(preview).includes("$214.50"),false);eq(txt(preview).includes("Grounds labour"),false);eq(txt(preview).includes("$357.50"),true);click("ops-hub1","Close");
+ click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();eq(state().jobs.length,1);
+ click("ops-hub1","Customer approval");f=firstForm("ops-hub1");set(f,"reference","Lawn approval");f.submit();eq(state().jobs.length,2);eq(state().jobs[1].status,"Awaiting scheduling");
+ click("ops-hub2","Schedule");f=firstForm("ops-hub2");set(f,"technicianId","EMP-001");f.submit();click("ops-field0","Start");eq(state().jobs[1].status,"In progress");
+ click("ops-field0","Open");eq(txt(get("ops-field0")).includes("Scope checklist"),true);click("ops-field0","Mark done");eq(state().jobs[1].taskProgress[0].done,true);click("ops-field0","Reopen task");eq(state().jobs[1].taskProgress[0].done,false);
+ f=firstForm("ops-field0");set(f,"resourceId","R-002");set(f,"quantity","2");set(f,"detail","Mower use");f.submit();eq(state().jobs[1].resourceUsage[0].unitCost,1500);eq(ops.jobCosting(state(),"WO-002").knownCost,3000);click("ops-field0","Close");
+ f=firstForm("ops-field5");set(f,"jobId","WO-002");set(f,"hours","2.5");set(f,"resourceId","R-001");set(f,"detail","Mow and edge");f.submit();eq(state().jobs[1].timeEntries[0].costRate,4500);eq(ops.jobCosting(state(),"WO-002").recordedCost,14250);
+ click("ops-hub1","New package quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","BOM and separate labour");set(f,"presentation","Lump sum");pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"packageId","PKG-002");set(pkg,"measurement","1");
+ const addResourceButton=all(f,n=>n.tag==="button"&&txt(n)==="Add catalogue item")[0];addResourceButton.click();const res=all(f,n=>n.className==="resource-line")[0];set(res,"resourceId","R-006");set(res,"description","Extra labour");set(res,"quantity","2");set(res,"unitPrice","100");f.submit();eq(state().quotes[4].subtotal,70000);eq(state().quotes[4].lines.length,2);eq(ops.quotePlan(state().quotes[4]).estimatedCost,30000);
+ click("ops-hub1","Customer preview");preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];eq(txt(preview).includes("Build control panel"),true);eq(txt(preview).includes("$500.00"),false);eq(txt(preview).includes("$200.00"),false);eq(txt(preview).includes("$770.00"),true);
+ click("ops-hub1","Open print / PDF view");eq(printWin.opener,null);if(closed)throw Error(get("demo-message").textContent);eq(closed,false);eq(txt(printDoc.body).includes("$770.00"),true);eq(txt(printDoc.body).includes("$500.00"),false);eq(txt(printDoc.body).includes("$300.00"),false);eq(txt(printDoc.body).includes("Internal estimated cost"),false);eq(all(printDoc.body,n=>n.tag==="img")[0].src,"http://127.0.0.1:8768/assets/branding/nordek-logo-pdf.svg");all(printDoc.body,n=>n.tag==="button")[0].click();eq(printCalls,1);
+ click("ops-hub1","Close");
  const pictures=Object.values(ids).flatMap(n=>all(n,x=>x.tag==="img"));const catalog=JSON.parse(fs.readFileSync(path.join(__dirname,"..","assets/manifest.json"),"utf8"));const paths=new Set(Object.values(catalog.icons.actions).map(i=>i.path));eq(pictures.length>0,true);eq(pictures.every(p=>paths.has(p.src)),true);
- const saved=stored["nordek.demo.v2"];fail=true;click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","No save");f.submit();eq(stored["nordek.demo.v2"],saved);eq(get("demo-message").textContent,"Not saved: quota");fail=false;
- events.storage({key:"nordek.demo.v2"});eq(get("summary-invoices").textContent,"1");stored["nordek.demo.v2"]="invalid";events.storage({key:"nordek.demo.v2"});eq(get("summary-invoices").textContent,"—");eq(stored["nordek.demo.v1"],old);eq(stored["nordek.demo.v2"],"invalid");
+ const saved=stored["nordek.demo.v3"];fail=true;click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","No save");f.submit();eq(stored["nordek.demo.v3"],saved);eq(get("demo-message").textContent,"Not saved: quota");fail=false;
+ events.storage({key:"nordek.demo.v3"});eq(get("summary-invoices").textContent,"1");stored["nordek.demo.v3"]="invalid";events.storage({key:"nordek.demo.v3"});eq(get("summary-invoices").textContent,"—");eq(stored["nordek.demo.v1"],old);eq(stored["nordek.demo.v3"],"invalid");
+ const prior=require("../assets/operations.js");let v2=prior.initial();v2=prior.saveCustomer(v2,{name:"Prior fictional client"});const v2json=JSON.stringify(v2);stored["nordek.demo.v2"]=v2json;delete stored["nordek.demo.v3"];events.storage({key:"nordek.demo.v3"});
+ eq(get("summary-customers").textContent,"2");eq(stored["nordek.demo.v3"],undefined);click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","Catalogue upgrade client");f.submit();eq(state().version,3);eq(state().customers.length,3);eq(stored["nordek.demo.v2"],v2json);eq(stored["nordek.demo.v1"],old);
+ click("ops-hub1","New package quotation");f=firstForm("ops-hub1");set(f,"customerId","C-001");set(f,"description","Negotiated lawn service");
+ pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"sellingOverride","300");f.submit();eq(state().quotes.length,0);
+ set(pkg,"overrideReason","Customer discount");f.submit();eq(state().quotes[0].total,33000);eq(state().quotes[0].lines[0].packageSnapshot.sale,32500);
+ click("ops-hub1","Customer preview");preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];eq(txt(preview).includes("$300.00"),true);eq(txt(preview).includes("Customer discount"),false);click("ops-hub1","Close");
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");
