@@ -121,7 +121,7 @@ function operationsFactory(legacy){
  }
  function saveAsset(s,v,editId=""){
   const a=assetValues(s,v);requireTrue(!s.assetRecords.some(x=>x.code===a.code&&x.id!==editId),"Asset code already exists.");
-  if(editId){const existing=find(s.assetRecords,editId);requireTrue(a.kind===existing.kind,"Asset type cannot be changed through this editor.");return replace(s,"assetRecords",editId,{id:editId,...a});}
+  if(editId){const existing=find(s.assetRecords,editId);requireTrue(a.kind===existing.kind,"Asset type cannot be changed through this editor.");requireTrue(!a.purchaseDate||s.assetServices.filter(r=>r.assetId===editId).every(r=>r.on>=a.purchaseDate),"Acquisition date cannot be later than a recorded service.");return replace(s,"assetRecords",editId,{id:editId,...a});}
   return add(s,"assetRecords",{id:id("AST",s.assetRecords),...a});
  }
  function serviceAsset(s,assetId,v){
@@ -131,7 +131,7 @@ function operationsFactory(legacy){
   requireTrue(!nextService||nextService>=on,"Next service date cannot precede service date.");
   const record={id:id("ASV",s.assetServices),assetId,on,description:str(v.description,1000,true),provider:str(v.provider??"",160),reference:str(v.reference,200,true),cost:v.cost===""||v.cost==null?null:amount(v.cost),nextService};
   let updated=add(s,"assetServices",record);
-  if(nextService)updated=replace(updated,"assetRecords",assetId,{...a,nextService});
+  if(nextService&&s.assetServices.filter(r=>r.assetId===assetId).every(r=>r.on<=on))updated=replace(updated,"assetRecords",assetId,{...a,nextService});
   return updated;
  }
  function validateAssets(s){

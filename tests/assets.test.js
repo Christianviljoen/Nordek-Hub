@@ -9,10 +9,12 @@ function assetTests(api){
  reject(()=>api.saveAsset(s,{...asset,code:"van-01"}));reject(()=>api.saveAsset(s,{...asset,kind:"Equipment"},"AST-001"));
  s=api.serviceAsset(s,"AST-001",{on:"2026-12-16",description:"Fictional service",reference:"SV-1",provider:"Demo",cost:"120.50",nextService:"2027-06-16"});
  eq(s.assetServices[0].cost,12050);eq(s.assetRecords[0].nextService,"2027-06-16");
+ reject(()=>api.saveAsset(s,{...asset,purchaseDate:"2026-12-17"},"AST-001"));
+ s=api.serviceAsset(s,"AST-001",{on:"2026-12-01",description:"Older service entry",reference:"SV-OLD",nextService:"2027-01-01"});eq(s.assetRecords[0].nextService,"2027-06-16");
  reject(()=>api.serviceAsset(s,"AST-001",{on:"2026-12-16",description:"Test",reference:"SV-2",nextService:"2026-12-15"}));
- s=api.saveAsset(s,{...asset,status:"Retired",nextService:"2027-06-16"},"AST-001");eq(s.assetServices.length,1);
+ s=api.saveAsset(s,{...asset,status:"Retired",nextService:"2027-06-16"},"AST-001");eq(s.assetServices.length,2);
  reject(()=>api.serviceAsset(s,"AST-001",{on:"2026-12-16",description:"Test",reference:"SV-3"}));
- eq(api.validate(JSON.parse(JSON.stringify(s))).assetServices.length,1);reject(()=>api.validate({...s,assetRecords:[]}));
+ eq(api.validate(JSON.parse(JSON.stringify(s))).assetServices.length,2);reject(()=>api.validate({...s,assetRecords:[]}));
  return n;
 }
 console.log(assetTests(api)+" asset register assertions passed");

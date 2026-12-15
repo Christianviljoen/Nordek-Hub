@@ -57,6 +57,11 @@ function test(){
  click("ops-field0","Complete");f=firstForm("ops-field0");set(f,"summary","Completed install");f.submit();eq(state().jobs[0].status,"Completed");eq(state().jobs[0].completion.summary,"Completed install");
  f=firstForm("ops-field8");set(f,"jobId","WO-001");set(f,"name","Demo customer");set(f,"reference","External acceptance");f.submit();eq(state().jobs[0].signOff.name,"Demo customer");
  click("ops-hub2","Create invoice draft");eq(state().invoices[0].total,102300);eq(get("summary-invoices").textContent,"1");
+ click("ops-hub0","View / edit");f=firstForm("ops-hub0");set(f,"phone","0400 000 000");f.submit();eq(state().customers[1].phone,"0400 000 000");eq(state().quotes[0].customerSnapshot.phone,"");
+ click("ops-hub1","New quotation");click("ops-hub1","New quotation");eq(all(get("ops-hub1"),n=>n.tag==="form").length,1);f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Revision test");
+ const rlines=all(f,n=>n.className==="quote-line");li=lineInputs(rlines[0]);li[2].value="Material";li[3].value="1";li[4].value="100";li=lineInputs(rlines[1]);li[3].value="1";li[4].value="120";f.submit();eq(state().quotes.length,2);
+ click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();click("ops-hub1","Revise");f=firstForm("ops-hub1");set(f,"reference","Scope revised");f.submit();eq(state().quotes[1].status,"Superseded");eq(state().quotes[2].status,"Draft");eq(state().quotes[2].revisesQuoteId,"Q-002");eq(state().jobs.length,1);
+ const pictures=Object.values(ids).flatMap(n=>all(n,x=>x.tag==="img"));const catalog=JSON.parse(fs.readFileSync(path.join(__dirname,"..","assets/manifest.json"),"utf8"));const paths=new Set(Object.values(catalog.icons.actions).map(i=>i.path));eq(pictures.length>0,true);eq(pictures.every(p=>paths.has(p.src)),true);
  const saved=stored["nordek.demo.v2"];fail=true;click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","No save");f.submit();eq(stored["nordek.demo.v2"],saved);eq(get("demo-message").textContent,"Not saved: quota");fail=false;
  events.storage({key:"nordek.demo.v2"});eq(get("summary-invoices").textContent,"1");stored["nordek.demo.v2"]="invalid";events.storage({key:"nordek.demo.v2"});eq(get("summary-invoices").textContent,"—");eq(stored["nordek.demo.v1"],old);eq(stored["nordek.demo.v2"],"invalid");
  return count;
