@@ -8,15 +8,16 @@ On Windows, install Python 3 and double-click `Start-NORDEK-HUB.bat`. It opens h
 Alternative: `python3 -m http.server 8000` then open http://localhost:8000. No runtime dependencies or build step. For an isolated candidate, set `NORDEK_PORT=8766` in the launching shell; this creates a different browser storage origin. `NORDEK_NO_BROWSER=1` disables automatic browser opening. Do not use the generic HTTP server on an untrusted network.
 
 ## Tests
-Run from the candidate root with Node 18+:
+Run from the candidate root with Node 18+ and Python 3:
 
 ```text
 node tests/core.test.js
 node tests/foundation.test.js
 node tests/navigation.test.js
 node tests/app.test.js
+python -m unittest discover -s tests -p test_server.py -v
 ```
-The JavaScript tests include mocked DOM interactions, not a real browser. Visual and Windows acceptance remain required.
+The JavaScript tests include mocked DOM interactions, not a real browser. The Python tests use disposable fictional files, not your runtime data. Visual and Windows acceptance remain required.
 
 `node tests/foundation.test.js` verifies the official asset references and navigation structure. 
 
