@@ -1,0 +1,507 @@
+{
+  "version": 1,
+  "palette": {
+    "background": "#0b1624",
+    "surface": "#152638",
+    "icon": "#38bdf8",
+    "accent": "#00b4f5",
+    "ink": "#0b1624"
+  },
+  "icons": {
+    "portals": {
+      "home": {
+        "label": "Home",
+        "path": "assets/icons/portals/home.svg"
+      },
+      "nordek-hub": {
+        "label": "NORDEK HUB",
+        "path": "assets/icons/portals/nordek-hub.svg"
+      },
+      "nordek-field": {
+        "label": "NORDEK FIELD",
+        "path": "assets/icons/portals/nordek-field.svg"
+      },
+      "nordek-executive": {
+        "label": "NORDEK EXECUTIVE",
+        "path": "assets/icons/portals/nordek-executive.svg"
+      }
+    },
+    "hub": {
+      "customers": {
+        "label": "Customers",
+        "path": "assets/icons/hub/customers.svg"
+      },
+      "quotations": {
+        "label": "Quotations",
+        "path": "assets/icons/hub/quotations.svg"
+      },
+      "work-orders": {
+        "label": "Work orders",
+        "path": "assets/icons/hub/work-orders.svg"
+      },
+      "scheduling": {
+        "label": "Scheduling",
+        "path": "assets/icons/hub/scheduling.svg"
+      },
+      "inventory": {
+        "label": "Inventory",
+        "path": "assets/icons/hub/inventory.svg"
+      },
+      "purchasing": {
+        "label": "Purchasing",
+        "path": "assets/icons/hub/purchasing.svg"
+      },
+      "invoicing": {
+        "label": "Invoicing",
+        "path": "assets/icons/hub/invoicing.svg"
+      },
+      "fleet": {
+        "label": "Fleet",
+        "path": "assets/icons/hub/fleet.svg"
+      },
+      "equipment": {
+        "label": "Equipment",
+        "path": "assets/icons/hub/equipment.svg"
+      },
+      "timesheets": {
+        "label": "Timesheets",
+        "path": "assets/icons/hub/timesheets.svg"
+      },
+      "compliance": {
+        "label": "Compliance",
+        "path": "assets/icons/hub/compliance.svg"
+      },
+      "documents": {
+        "label": "Documents",
+        "path": "assets/icons/hub/documents.svg"
+      },
+      "projects": {
+        "label": "Projects",
+        "path": "assets/icons/hub/projects.svg"
+      },
+      "employees": {
+        "label": "Employees",
+        "path": "assets/icons/hub/employees.svg"
+      },
+      "service-desk": {
+        "label": "Service desk",
+        "path": "assets/icons/hub/service-desk.svg"
+      },
+      "administration": {
+        "label": "Administration",
+        "path": "assets/icons/hub/administration.svg"
+      }
+    },
+    "field": {
+      "my-jobs": {
+        "label": "My jobs",
+        "path": "assets/icons/field/my-jobs.svg"
+      },
+      "new-quote": {
+        "label": "New quote",
+        "path": "assets/icons/field/new-quote.svg"
+      },
+      "scan-parts": {
+        "label": "Scan parts",
+        "path": "assets/icons/field/scan-parts.svg"
+      },
+      "stock-check": {
+        "label": "Stock check",
+        "path": "assets/icons/field/stock-check.svg"
+      },
+      "site-photos": {
+        "label": "Site photos",
+        "path": "assets/icons/field/site-photos.svg"
+      },
+      "log-hours": {
+        "label": "Log hours",
+        "path": "assets/icons/field/log-hours.svg"
+      },
+      "site-safety": {
+        "label": "Site safety",
+        "path": "assets/icons/field/site-safety.svg"
+      },
+      "job-notes": {
+        "label": "Job notes",
+        "path": "assets/icons/field/job-notes.svg"
+      },
+      "customer-sign-off": {
+        "label": "Customer sign-off",
+        "path": "assets/icons/field/customer-sign-off.svg"
+      },
+      "invoice": {
+        "label": "Invoice",
+        "path": "assets/icons/field/invoice.svg"
+      },
+      "manuals": {
+        "label": "Manuals",
+        "path": "assets/icons/field/manuals.svg"
+      },
+      "my-schedule": {
+        "label": "My schedule",
+        "path": "assets/icons/field/my-schedule.svg"
+      },
+      "control-studio": {
+        "label": "Control Studio",
+        "path": "assets/icons/field/control-studio.svg"
+      }
+    },
+    "executive": {
+      "revenue": {
+        "label": "Revenue",
+        "path": "assets/icons/executive/revenue.svg"
+      },
+      "profitability": {
+        "label": "Profitability",
+        "path": "assets/icons/executive/profitability.svg"
+      },
+      "financials": {
+        "label": "Financials",
+        "path": "assets/icons/executive/financials.svg"
+      },
+      "approvals": {
+        "label": "Approvals",
+        "path": "assets/icons/executive/approvals.svg"
+      },
+      "branches": {
+        "label": "Branches",
+        "path": "assets/icons/executive/branches.svg"
+      },
+      "workforce": {
+        "label": "Workforce",
+        "path": "assets/icons/executive/workforce.svg"
+      },
+      "sales-pipeline": {
+        "label": "Sales pipeline",
+        "path": "assets/icons/executive/sales-pipeline.svg"
+      },
+      "stock-value": {
+        "label": "Stock value",
+        "path": "assets/icons/executive/stock-value.svg"
+      },
+      "business-targets": {
+        "label": "Business targets",
+        "path": "assets/icons/executive/business-targets.svg"
+      },
+      "risk-compliance": {
+        "label": "Risk & compliance",
+        "path": "assets/icons/executive/risk-compliance.svg"
+      },
+      "contracts": {
+        "label": "Contracts",
+        "path": "assets/icons/executive/contracts.svg"
+      },
+      "reports": {
+        "label": "Reports",
+        "path": "assets/icons/executive/reports.svg"
+      }
+    },
+    "control-studio": {
+      "hmi-simulator": {
+        "label": "HMI simulator",
+        "path": "assets/icons/control-studio/hmi-simulator.svg"
+      },
+      "ladder-logic": {
+        "label": "Ladder logic",
+        "path": "assets/icons/control-studio/ladder-logic.svg"
+      },
+      "plc-configuration": {
+        "label": "PLC configuration",
+        "path": "assets/icons/control-studio/plc-configuration.svg"
+      },
+      "io-tags": {
+        "label": "I/O & tags",
+        "path": "assets/icons/control-studio/io-tags.svg"
+      },
+      "device-network": {
+        "label": "Device network",
+        "path": "assets/icons/control-studio/device-network.svg"
+      },
+      "linux-terminal": {
+        "label": "Linux terminal",
+        "path": "assets/icons/control-studio/linux-terminal.svg"
+      },
+      "hmi-designer": {
+        "label": "HMI designer",
+        "path": "assets/icons/control-studio/hmi-designer.svg"
+      },
+      "diagnostics": {
+        "label": "Diagnostics",
+        "path": "assets/icons/control-studio/diagnostics.svg"
+      }
+    },
+    "actions": {
+      "back": {
+        "label": "Back",
+        "path": "assets/icons/actions/back.svg"
+      },
+      "forward": {
+        "label": "Forward",
+        "path": "assets/icons/actions/forward.svg"
+      },
+      "menu": {
+        "label": "Menu",
+        "path": "assets/icons/actions/menu.svg"
+      },
+      "close": {
+        "label": "Close",
+        "path": "assets/icons/actions/close.svg"
+      },
+      "chevron-down": {
+        "label": "Expand / branch selector",
+        "path": "assets/icons/actions/chevron-down.svg"
+      },
+      "add": {
+        "label": "Add",
+        "path": "assets/icons/actions/add.svg"
+      },
+      "edit": {
+        "label": "Edit",
+        "path": "assets/icons/actions/edit.svg"
+      },
+      "delete": {
+        "label": "Delete",
+        "path": "assets/icons/actions/delete.svg"
+      },
+      "save": {
+        "label": "Save",
+        "path": "assets/icons/actions/save.svg"
+      },
+      "search": {
+        "label": "Search",
+        "path": "assets/icons/actions/search.svg"
+      },
+      "filter": {
+        "label": "Filter",
+        "path": "assets/icons/actions/filter.svg"
+      },
+      "sort": {
+        "label": "Sort",
+        "path": "assets/icons/actions/sort.svg"
+      },
+      "refresh": {
+        "label": "Refresh",
+        "path": "assets/icons/actions/refresh.svg"
+      },
+      "download": {
+        "label": "Download",
+        "path": "assets/icons/actions/download.svg"
+      },
+      "upload": {
+        "label": "Upload",
+        "path": "assets/icons/actions/upload.svg"
+      },
+      "print": {
+        "label": "Print",
+        "path": "assets/icons/actions/print.svg"
+      },
+      "export-pdf": {
+        "label": "Export PDF",
+        "path": "assets/icons/actions/export-pdf.svg"
+      },
+      "export-csv": {
+        "label": "Export CSV",
+        "path": "assets/icons/actions/export-csv.svg"
+      },
+      "attachment": {
+        "label": "Attachment",
+        "path": "assets/icons/actions/attachment.svg"
+      },
+      "notifications": {
+        "label": "Notifications",
+        "path": "assets/icons/actions/notifications.svg"
+      },
+      "user-profile": {
+        "label": "User profile",
+        "path": "assets/icons/actions/user-profile.svg"
+      },
+      "settings": {
+        "label": "Settings",
+        "path": "assets/icons/actions/settings.svg"
+      },
+      "logout": {
+        "label": "Log out",
+        "path": "assets/icons/actions/logout.svg"
+      },
+      "help": {
+        "label": "Help",
+        "path": "assets/icons/actions/help.svg"
+      },
+      "check": {
+        "label": "Confirm",
+        "path": "assets/icons/actions/check.svg"
+      },
+      "warning": {
+        "label": "Warning",
+        "path": "assets/icons/actions/warning.svg"
+      },
+      "error": {
+        "label": "Error",
+        "path": "assets/icons/actions/error.svg"
+      },
+      "info": {
+        "label": "Information",
+        "path": "assets/icons/actions/info.svg"
+      },
+      "lock": {
+        "label": "Lock",
+        "path": "assets/icons/actions/lock.svg"
+      },
+      "email": {
+        "label": "Email",
+        "path": "assets/icons/actions/email.svg"
+      },
+      "phone": {
+        "label": "Phone",
+        "path": "assets/icons/actions/phone.svg"
+      },
+      "location": {
+        "label": "Location",
+        "path": "assets/icons/actions/location.svg"
+      },
+      "calculate": {
+        "label": "Calculate",
+        "path": "assets/icons/actions/calculate.svg"
+      },
+      "start": {
+        "label": "Start",
+        "path": "assets/icons/actions/start.svg"
+      },
+      "stop": {
+        "label": "Stop",
+        "path": "assets/icons/actions/stop.svg"
+      },
+      "pause": {
+        "label": "Pause",
+        "path": "assets/icons/actions/pause.svg"
+      },
+      "reset": {
+        "label": "Reset",
+        "path": "assets/icons/actions/reset.svg"
+      },
+      "camera": {
+        "label": "Capture photo",
+        "path": "assets/icons/actions/camera.svg"
+      },
+      "signature": {
+        "label": "Signature",
+        "path": "assets/icons/actions/signature.svg"
+      },
+      "barcode": {
+        "label": "Barcode",
+        "path": "assets/icons/actions/barcode.svg"
+      },
+      "grid-view": {
+        "label": "Grid view",
+        "path": "assets/icons/actions/grid-view.svg"
+      },
+      "list-view": {
+        "label": "List view",
+        "path": "assets/icons/actions/list-view.svg"
+      }
+    },
+    "plc-symbols": {
+      "normally-open-contact": {
+        "label": "Normally open contact",
+        "path": "assets/icons/plc-symbols/normally-open-contact.svg"
+      },
+      "normally-closed-contact": {
+        "label": "Normally closed contact",
+        "path": "assets/icons/plc-symbols/normally-closed-contact.svg"
+      },
+      "output-coil": {
+        "label": "Output coil",
+        "path": "assets/icons/plc-symbols/output-coil.svg"
+      },
+      "timer-on-delay": {
+        "label": "TON timer",
+        "path": "assets/icons/plc-symbols/timer-on-delay.svg"
+      },
+      "timer-off-delay": {
+        "label": "TOF timer",
+        "path": "assets/icons/plc-symbols/timer-off-delay.svg"
+      },
+      "counter-up": {
+        "label": "CTU counter",
+        "path": "assets/icons/plc-symbols/counter-up.svg"
+      }
+    }
+  },
+  "logos": {
+    "nordek-logo-dark-ui.svg": {
+      "label": "NORDEK logo for dark app header",
+      "path": "assets/branding/nordek-logo-dark-ui.svg"
+    },
+    "nordek-logo-letterhead.svg": {
+      "label": "NORDEK colour letterhead logo",
+      "path": "assets/branding/nordek-logo-letterhead.svg"
+    },
+    "nordek-logo-pdf.svg": {
+      "label": "NORDEK PDF colour logo",
+      "path": "assets/branding/nordek-logo-pdf.svg"
+    },
+    "nordek-logo-pdf-monochrome.svg": {
+      "label": "NORDEK PDF monochrome logo",
+      "path": "assets/branding/nordek-logo-pdf-monochrome.svg"
+    },
+    "nordek-app-mark.svg": {
+      "label": "NORDEK app mark and favicon",
+      "path": "assets/branding/nordek-app-mark.svg"
+    }
+  },
+  "routes": {
+    "#home": "assets/icons/portals/home.svg",
+    "#hub": "assets/icons/portals/nordek-hub.svg",
+    "#field": "assets/icons/portals/nordek-field.svg",
+    "#executive": "assets/icons/portals/nordek-executive.svg",
+    "#hub0": "assets/icons/hub/customers.svg",
+    "#hub1": "assets/icons/hub/quotations.svg",
+    "#hub2": "assets/icons/hub/work-orders.svg",
+    "#hub3": "assets/icons/hub/scheduling.svg",
+    "#hub4": "assets/icons/hub/inventory.svg",
+    "#hub5": "assets/icons/hub/purchasing.svg",
+    "#hub6": "assets/icons/hub/invoicing.svg",
+    "#hub7": "assets/icons/hub/fleet.svg",
+    "#hub8": "assets/icons/hub/equipment.svg",
+    "#hub9": "assets/icons/hub/timesheets.svg",
+    "#hub10": "assets/icons/hub/compliance.svg",
+    "#hub11": "assets/icons/hub/documents.svg",
+    "#hub12": "assets/icons/hub/projects.svg",
+    "#hub13": "assets/icons/hub/employees.svg",
+    "#hub14": "assets/icons/hub/service-desk.svg",
+    "#hub15": "assets/icons/hub/administration.svg",
+    "#field0": "assets/icons/field/my-jobs.svg",
+    "#field1": "assets/icons/field/new-quote.svg",
+    "#field2": "assets/icons/field/scan-parts.svg",
+    "#field3": "assets/icons/field/stock-check.svg",
+    "#field4": "assets/icons/field/site-photos.svg",
+    "#field5": "assets/icons/field/log-hours.svg",
+    "#field6": "assets/icons/field/site-safety.svg",
+    "#field7": "assets/icons/field/job-notes.svg",
+    "#field8": "assets/icons/field/customer-sign-off.svg",
+    "#field9": "assets/icons/field/invoice.svg",
+    "#field10": "assets/icons/field/manuals.svg",
+    "#field11": "assets/icons/field/my-schedule.svg",
+    "#control": "assets/icons/field/control-studio.svg",
+    "#executive0": "assets/icons/executive/revenue.svg",
+    "#executive1": "assets/icons/executive/profitability.svg",
+    "#executive2": "assets/icons/executive/financials.svg",
+    "#executive3": "assets/icons/executive/approvals.svg",
+    "#executive4": "assets/icons/executive/branches.svg",
+    "#executive5": "assets/icons/executive/workforce.svg",
+    "#executive6": "assets/icons/executive/sales-pipeline.svg",
+    "#executive7": "assets/icons/executive/stock-value.svg",
+    "#executive8": "assets/icons/executive/business-targets.svg",
+    "#executive9": "assets/icons/executive/risk-compliance.svg",
+    "#executive10": "assets/icons/executive/contracts.svg",
+    "#executive11": "assets/icons/executive/reports.svg",
+    "#hmi": "assets/icons/control-studio/hmi-simulator.svg",
+    "#ladder": "assets/icons/control-studio/ladder-logic.svg",
+    "#plc": "assets/icons/control-studio/plc-configuration.svg",
+    "#tags": "assets/icons/control-studio/io-tags.svg",
+    "#network": "assets/icons/control-studio/device-network.svg",
+    "#terminal": "assets/icons/control-studio/linux-terminal.svg",
+    "#designer": "assets/icons/control-studio/hmi-designer.svg",
+    "#diagnostics": "assets/icons/control-studio/diagnostics.svg"
+  }
+}

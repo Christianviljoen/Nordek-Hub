@@ -6,7 +6,7 @@
  const read=()=>{const raw=localStorage.getItem(key);return api.validate(raw===null?api.initial():JSON.parse(raw));};
  function msg(text,error=false){get("demo-message").textContent=text;get("demo-message").classList.toggle("error",error);}
  function change(fn,text){try{const s=api.validate(fn(read()));localStorage.setItem(key,JSON.stringify(s));render(s);msg(text);return true;}catch(e){msg("Not saved: "+e.message,true);return false;}}
- function button(label,fn){const b=node("button",label);b.type="button";b.addEventListener("click",fn);return b;}
+ function button(label,fn,asset){const b=node("button");b.type="button";if(asset){const img=node("img");img.className="action-icon";img.src="assets/icons/actions/"+asset+".svg";img.alt="";img.width=24;img.height=24;b.append(img);}b.append(node("span",label));b.addEventListener("click",fn);return b;}
  function table(id,headers,rows){
   const root=get(id);root.replaceChildren();
   if(!rows.length){root.append(node("p","No demo records yet."));return;}
@@ -26,10 +26,10 @@
   }
   table("customers-data",["ID","Customer"],s.customers.map(c=>[c.id,c.name]));
   for(const p of ["hub","field"]){
-   table(p+"-quotes",["Quote","Customer","Description","Total incl. GST","Action"],s.quotes.map(q=>[q.id,name(q.customerId),q.description,money(q.total),s.jobs.some(j=>j.quoteId===q.id)?"Accepted":button("Accept & create job",()=>change(x=>api.accept(x,q.id),"Demo work order created."))]));
+   table(p+"-quotes",["Quote","Customer","Description","Total incl. GST","Action"],s.quotes.map(q=>[q.id,name(q.customerId),q.description,money(q.total),s.jobs.some(j=>j.quoteId===q.id)?"Accepted":button("Accept & create job",()=>change(x=>api.accept(x,q.id),"Demo work order created."),"check")]));
    table(p+"-jobs",["Job","Quote","Customer","Description","Status","Action"],s.jobs.map(j=>{
     const q=quote(j.quoteId),hasInvoice=s.invoices.some(i=>i.jobId===j.id);
-    const a=j.status==="Completed"?(hasInvoice?"Draft created":button("Create invoice draft",()=>change(x=>api.invoice(x,j.id),"Invoice draft created."))):button(j.status==="Scheduled"?"Start job":"Complete job",()=>change(x=>api.advance(x,j.id),"Job status updated."));
+    const a=j.status==="Completed"?(hasInvoice?"Draft created":button("Create invoice draft",()=>change(x=>api.invoice(x,j.id),"Invoice draft created."),"add")):button(j.status==="Scheduled"?"Start job":"Complete job",()=>change(x=>api.advance(x,j.id),"Job status updated."),j.status==="Scheduled"?"start":"check");
     return [j.id,q.id,name(q.customerId),q.description,j.status,a];
    }));
    table(p+"-invoices",["Draft","Work order","Customer","Total incl. GST","Status"],s.invoices.map(i=>{const q=quote(s.jobs.find(j=>j.id===i.jobId).quoteId);return [i.id,i.jobId,name(q.customerId),money(q.total),"Draft only"];}));
