@@ -601,12 +601,12 @@ function fieldFlow(){
  const q=state.quotes.find(q=>q.id===v.quoteId),j=state.jobs.find(j=>j.id===v.jobId),phase=api.phase(state,v);
  const card=panel(v.id+" · "+phase,node("p",state.customers.find(c=>c.id===v.customerId).name+" | "+v.site),node("p",[v.quoteId,v.jobId,state.invoices.find(i=>i.jobId===v.jobId)?.id].filter(Boolean).join(" / ")),button("Back to visits",()=>{flowVisit="";fieldFlow();},"back"));
  r.append(card);
- const steps=["Safety review","Quotation","Present quotation","Customer acceptance","Reserve materials","Start work","Work and completion","Completed"];
+ const steps=["Safety review","Before evidence","Quotation","Present quotation","Customer acceptance","Reserve materials","Start work","Work and completion","Completed"];
  card.append(append(node("div",null,"flow-steps"),...steps.map(step=>{const p=node("span",step,step===phase?"flow-current":"");if(step===phase)p.setAttribute("aria-current","step");return p;})));
- if(v.completion||v.deferred){if(q)card.append(photoPanel(q.id));card.append(node("p",v.completion?"Completion recorded; invoice handoff prepared locally.":"Deferred: "+v.deferred.reason));return;}
+ if(v.completion||v.deferred){if(q)card.append(photoPanel(q.id));card.append(node("p",v.completion?"Completion recorded; invoice handoff prepared locally.":"Deferred: "+v.deferred.reason));if(v.deferred)card.append(button("Resume deferred visit",()=>write(s=>api.resumeVisit(s,v.id,now()),"Visit resumed; review conditions again."),"forward"));return;}
  const review=()=>form("Applicable site safety / compliance review",[{name:"reviewer",label:"Responsible reviewer (fictional)",required:true,maxLength:120},{name:"notes",label:"Hazards, controls, induction, permit and document references / outstanding issues",type:"textarea",wide:true,required:true,maxLength:1000},{name:"result",label:"Review outcome",type:"select",options:[["Hold","Unresolved issue / hold"],["Reviewed","Applicable requirements reviewed"]],value:"Hold"},{name:"confirm",label:"Reviewed with responsible person?",type:"select",options:[["no","Not confirmed"],["yes","Confirmed (demo)"]]}],x=>write(s=>api.assess(s,v.id,x,now()),"Safety review recorded."),{submit:"Save review"}).element;
  card.append(node("p","Safety status: "+(v.assessment.at(-1)?.result||"Not reviewed")+". Not a substitute for required WHS documentation, competent review or authorisation."));
- if(phase==="Safety review"){card.append(review());return;}
+ if(phase==="Safety review"){card.append(review());if(j?.status!=="In progress")card.append(form("Defer work",[{name:"reason",label:"Reason for deferral",required:true,maxLength:300}],x=>write(s=>api.defer(s,v.id,x.reason,now()),"Visit deferred."),{submit:"Defer visit"}).element);return;}
  const safety=node("details",null,"panel");safety.append(node("summary","Review changed conditions / place on hold"),review());card.append(safety);
  const preview=node("div",null,"camera-preview"),notice=node("p","Capture a fictional image or enter an evidence reference.");
  const evidenceForm=form("",[{name:"stage",label:"Stage",type:"select",options:(j?.status==="In progress"?["Before","Progress","After"]:["Before"]).map(x=>[x,x]),value:j?.status==="In progress"?"After":"Before"},{name:"caption",label:"Caption",required:true,maxLength:300},{name:"reference",label:"Reference (or filename)",maxLength:200},{name:"camera",label:"Take photo using rear camera",type:"file",accept:"image/*",capture:"environment",wide:true}],x=>{
@@ -614,7 +614,8 @@ function fieldFlow(){
   if(!x.camera){save(null);return;}
   readEvidenceImage(x.camera,data=>{const img=node("img");img.src=data;img.alt="Captured photo";preview.replaceChildren(img);notice.textContent="Review image, then confirm save.";preview.append(button("Confirm photo",()=>save(data),"save"));},e=>msg("Not saved: "+e,true));
  },{submit:"Prepare / save evidence",extra:c=>append(node("div"),button("Open tablet camera",()=>c.camera.click(),"camera"),notice,preview)});
- card.append(panel("In-context site photos",evidenceForm.element,q?photoPanel(q.id):append(node("div"),...v.prePhotos.map(p=>node("p",p.stage+" · "+p.caption+" · "+p.reference)))));
+ const evidence=panel("In-context site photos",node("p","Save the quote draft before adding another photo; saving evidence refreshes this screen."),evidenceForm.element,q?photoPanel(q.id):append(node("div"),...v.prePhotos.map(p=>{const box=node("div");if(p.data){const img=node("img");img.src=p.data;img.alt=p.caption;box.append(img);}box.append(node("p",p.stage+" · "+p.caption+" · "+p.reference));return box;})));
+ if(phase==="Quotation"){const details=node("details");details.append(node("summary","Before evidence already saved"),evidence);card.append(details);}else card.append(evidence);
  if(phase==="Quotation")card.append(quoteForm(null,()=>{}, "normal",v));
  else if(phase==="Present quotation"){
   card.append(customerDocument(q),button("Present quotation",()=>write(s=>api.present(s,v.id,today()),"Quotation presented locally."),"forward","button-primary"));
@@ -639,9 +640,10 @@ function shiftSummaries(){
  const r=section("shift-summary"),rows=[];
  for(const s of newest(state.shifts.filter(s=>s.out))){
   const open=()=>editor(r,"Admin summary · not emailed",close=>{
-   const data=node("textarea");data.readOnly=true;data.rows=14;data.value=JSON.stringify(s.summary,null,2);
+   const data=node("textarea");data.readOnly=true;data.rows=14;
+   data.value=["Subject: NORDEK shift summary "+s.id+" (draft – not sent)","Technician: "+state.employees.find(e=>e.id===s.employeeId).name,"Clock in: "+s.in,"Clock out: "+s.out,"Working minutes: "+s.summary.minutes,"","Completed work:",...s.summary.visits.map(v=>[v.visitId,v.quoteId,v.customerPO||"No customer PO",v.jobId,v.invoiceId].join(" | ")),"","Stock used / replenish:",...s.summary.items.map(i=>i.sku+" | used "+units(i.used)+" | available "+units(i.available)+" | incoming "+units(i.incoming)+" | suggested "+units(i.suggested)+" | supplier POs "+(i.purchaseOrderIds||[]).join(", ")),"","Stock movement references: "+s.summary.movementIds.join(", "),"Admin: review invoice handoffs and replenishment before placing orders."].join("\n");
    const visits=table("Completed visits",["Visit","Quote","Customer PO","WO","Invoice"],s.summary.visits.map(v=>row([v.visitId,v.quoteId,v.customerPO,v.jobId,v.invoiceId])));
-   const items=table("Replenishment review",["SKU","Used","Available","Incoming","Reorder","Suggested"],s.summary.items.map(i=>row([i.sku,units(i.used),units(i.available),units(i.incoming),units(i.reorder),units(i.suggested)])));
+   const items=table("Replenishment review",["SKU","Used","Available","Incoming","Reorder","Suggested","Outstanding POs"],s.summary.items.map(i=>row([i.sku,units(i.used),units(i.available),units(i.incoming),units(i.reorder),units(i.suggested),(i.purchaseOrderIds||[]).join(", ")])));
    return append(node("div"),visits,items,data,button("Close",close,"close"));
   });
   rows.push(row([s.id,state.employees.find(e=>e.id===s.employeeId).name,s.in,s.out,s.summary.minutes,button("View Admin summary",open,"info")]));

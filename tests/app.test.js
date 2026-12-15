@@ -120,6 +120,23 @@ function test(){
  click("ops-hub6","Send to MYOB (demo)");eq(state().invoices.length,1);eq(state().invoices[0].myobHandoff.status,"Prepared locally");eq(txt(get("ops-hub6")).includes("NOT SENT"),true);
  const payload=JSON.parse(all(get("ops-hub6"),n=>n.className==="myob-handoff-text")[0].value);eq(payload.transmitted,false);eq(payload.totalCents,13200);eq(payload.evidence.length,2);
  click("ops-hub6","Close");click("ops-hub6","View MYOB handoff");eq(state().invoices.length,1);click("ops-hub6","Close");
+ // Complete a new guided visit from clock-in to shift close, using the real UI handlers.
+ const selectTech=all(get("ops-flow"),n=>n["aria-label"]==="Guided FIELD technician")[0];selectTech.value=state().employees.at(-1).id;selectTech.events.change();
+ click("ops-flow","Clock in");eq(state().shifts.length,1);
+ const flowForm=key=>all(get("ops-flow"),n=>n.tag==="form"&&all(n,x=>x.name===key).length)[0];
+ f=flowForm("customerId");set(f,"customerId","C-001");set(f,"site","Fictional visit site");f.submit();eq(state().visits.length,1);
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Unresolved demo issue");set(f,"result","Hold");f.submit();eq(ops.phase(state(),state().visits[0]),"Safety review");eq(flowForm("description"),undefined);
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Fictional review recorded");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Before evidence");
+ f=flowForm("caption");set(f,"caption","Before demo");set(f,"reference","BEFORE-1");f.submit();eq(state().visits[0].prePhotos.length,1);eq(ops.phase(state(),state().visits[0]),"Quotation");
+ f=flowForm("description");set(f,"description","Guided stock job");line=all(f,n=>n.className==="quote-line")[0];set(line,"itemId","P-001");set(line,"description","Demo material");set(line,"quantity","2");set(line,"unitPrice","100");f.submit();eq(ops.phase(state(),state().visits[0]),"Present quotation");eq(state().visits[0].prePhotos.length,0);
+ click("ops-flow","Present quotation");f=flowForm("po");set(f,"name","Demo customer");set(f,"po","CPO-DEMO");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Reserve materials");
+ const stockBefore=ops.stock(state(),"P-001");click("ops-flow","Reserve planned materials");eq(ops.stock(state(),"P-001"),stockBefore);eq(ops.held(state(),"P-001"),200);
+ f=flowForm("start");set(f,"start","10:00");set(f,"end","11:00");f.submit();eq(ops.phase(state(),state().visits[0]),"Work and completion");
+ f=flowForm("itemId");set(f,"quantity","1");f.submit();eq(ops.stock(state(),"P-001"),stockBefore-100);eq(ops.held(state(),"P-001"),100);
+ f=flowForm("hours");set(f,"hours","1");set(f,"detail","Demo work done");f.submit();eq(state().jobs.at(-1).timeEntries.length,1);
+ f=flowForm("caption");set(f,"stage","After");set(f,"caption","After demo");set(f,"reference","AFTER-1");f.submit();
+ f=flowForm("reconcile");set(f,"summary","Demo complete");set(f,"name","Demo customer");set(f,"confirm","yes");set(f,"reconcile","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Completed");eq(ops.held(state(),"P-001"),0);eq(state().invoices.at(-1).myobHandoff.status,"Prepared locally");
+ click("ops-flow","Clock out & prepare Admin summary");eq(state().shifts[0].summary.visits[0].customerPO,"CPO-DEMO");eq(state().shifts[0].summary.items[0].used,100);click("ops-shift-summary","View Admin summary");eq(txt(get("ops-shift-summary")).includes("CPO-DEMO"),true);eq(all(get("ops-shift-summary"),n=>n.tag==="textarea")[0].value.includes("draft – not sent"),true);
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");
