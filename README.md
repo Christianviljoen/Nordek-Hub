@@ -1,0 +1,34 @@
+# NORDEK HUB v0.4 — development foundation
+
+Static GitHub Pages-compatible prototype. Fictional data only. No authentication, authorization, backend, secure storage, real transactions or industrial hardware connectivity.
+
+## Run locally
+On Windows, install Python 3 and double-click `Start-NORDEK-HUB.bat`. It opens http://127.0.0.1:8765/ and runs a loopback-only server. Keep the console open. Browser demo records are tied to this exact origin; keep using the same URL and browser profile.
+
+Alternative: `python3 -m http.server 8000` then open http://localhost:8000. No dependencies or build step.
+
+## Tests
+`node tests/core.test.js` (Node 18+). Covers quote arithmetic, validation, linked records, duplicate prevention, job lifecycle and invoice drafts.
+
+## Manual browser acceptance checklist (not yet executed)
+1. Create a fictional customer in HUB.
+2. Save a quote for that customer. 450 materials + 4 hours × 120 = 930 ex GST, 1,023 incl GST.
+3. Accept the quote; verify the same work order appears in FIELD.
+4. Start and complete the job; verify HUB status updates.
+5. Create one invoice draft; verify both portals show it and cannot create a duplicate.
+6. Reload; verify records persist. Test another tab. Simultaneous writes are not supported.
+7. Verify HMI start/stop/reset and linked illustrative ladder logic. No physical equipment.
+8. Check narrow viewport and keyboard navigation.
+
+## Structure
+- index.html: existing navigation and views
+- assets/styles.css: styling
+- assets/core.js: pure business rules and versioned state validation
+- assets/app.js: browser UI and local persistence
+- assets/simulation.js: existing isolated HMI simulation
+- tests/core.test.js: dependency-free tests
+
+## Limits and next steps
+One browser profile, local demo records, no concurrency guarantees, no edits/deletes, no user roles, no real customer data. Invoice drafts use the quote total, not actual labour/parts. GST is a fixed illustrative 10%, not tax compliance. Inventory and executive metrics are still illustrative; other planned modules remain placeholders. No actual PLC connectivity. Branch selection removed because it did not filter data.
+
+Next: decide database and hosting, authenticated roles and authorization, server-side validation and transactional numbering, customer record editing, job assignment, actual time/parts, stock transactions, audit trails, backups and tested accounting integration. Keep business and control systems isolated.
