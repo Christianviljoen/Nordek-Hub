@@ -3,7 +3,9 @@
 Static GitHub Pages-compatible prototype. Fictional data only. No authentication, authorization, backend, secure storage, real transactions or industrial hardware connectivity.
 
 ## Run locally
-`python3 -m http.server 8000` then open http://localhost:8000. No dependencies or build step.
+On Windows, install Python 3 and double-click `Start-NORDEK-HUB.bat`. It opens http://127.0.0.1:8765/ and runs a loopback-only server. Keep the console open. Browser demo records are tied to this exact origin; keep using the same URL and browser profile.
+
+Alternative: `python3 -m http.server 8000` then open http://localhost:8000. No dependencies or build step.
 
 ## Tests
 `node tests/core.test.js` (Node 18+). Covers quote arithmetic, validation, linked records, duplicate prevention, job lifecycle and invoice drafts.
