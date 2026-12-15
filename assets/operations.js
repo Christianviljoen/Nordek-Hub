@@ -32,7 +32,7 @@ function operationsFactory(legacy){
  const stock=(s,i)=>s.movements.filter(m=>m.itemId===i).reduce((n,m)=>n+m.delta,0);
  function itemValues(v){const x=fieldsOf(v,itemFields,["sku","name","unit","location"]);x.sku=x.sku.toUpperCase();return {...x,cost:v.cost===""||v.cost==null?null:amount(v.cost),sale:v.sale===""||v.sale==null?null:amount(v.sale),reorder:amount(v.reorder??0)};}
  function saveItem(s,input,editId=""){
-  const x=itemValues(input);
+  const x=itemValues(input);x.supplierId=input.supplierId||null;if(x.supplierId)find(s.suppliers,x.supplierId);
   requireTrue(!s.items.some(i=>i.sku===x.sku&&i.id!==editId),"SKU already exists.");
   if(editId){find(s.items,editId);return replace(s,"items",editId,{id:editId,...x});}
   return add(s,"items",{id:id("P",s.items),...x});
@@ -113,6 +113,96 @@ function operationsFactory(legacy){
   const j=find(s.jobs,jid);requireTrue(j.status==="Completed","Complete the job first.");requireTrue(!s.invoices.some(i=>i.jobId===jid),"Invoice draft already exists.");
   const q=find(s.quotes,j.quoteId);return add(s,"invoices",{id:id("INV",s.invoices),jobId:jid,status:"Draft",subtotal:q.subtotal,gst:q.gst,total:q.total});
  }
+
+ const supplierFields={name:160,contact:120,email:160,phone:50,address:500,account:100,notes:1000};
+ function supplierValues(v){const x=fieldsOf(v,supplierFields,["name"]);requireTrue(!x.email||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email),"Enter a valid supplier email.");return x;}
+ function saveSupplier(s,v,editId=""){
+  const x=supplierValues(v);
+  if(editId){find(s.suppliers,editId);return replace(s,"suppliers",editId,{id:editId,...x});}
+  return add(s,"suppliers",{id:id("SUP",s.suppliers),...x});
+ }
+ function purchaseValues(s,v){
+  const sup=find(s.suppliers,v.supplierId),orderDate=date(v.orderDate),expectedDate=v.expectedDate?date(v.expectedDate):"";
+  requireTrue(!expectedDate||expectedDate>=orderDate,"Expected date cannot precede order date.");
+  requireTrue(Array.isArray(v.lines)&&v.lines.length>0&&v.lines.length<=50,"Enter 1–50 order lines.");
+  const seen=new Set();
+  const lines=v.lines.map(l=>{
+   const i=find(s.items,l.itemId);requireTrue(!seen.has(i.id),"Combine duplicate items into one purchase line.");seen.add(i.id);
+   const quantity=amount(l.quantity,10000),unitCost=amount(l.unitCost);requireTrue(quantity>0,"Order quantity must be greater than zero.");
+   return {itemId:i.id,sku:i.sku,description:i.name,quantity,unitCost,total:Math.round(quantity*unitCost/100)};
+  });
+  return {supplierId:sup.id,supplierSnapshot:supplierValues(sup),orderDate,expectedDate,reference:str(v.reference??"",200),notes:str(v.notes??"",1000),lines,...sums(lines)};
+ }
+ function savePurchase(s,v,editId=""){
+  const data=purchaseValues(s,v);
+  if(editId){const p=find(s.purchaseOrders,editId);requireTrue(p.status==="Draft","Only a draft purchase order may be edited.");return replace(s,"purchaseOrders",editId,{...p,...data});}
+  return add(s,"purchaseOrders",{id:id("PO",s.purchaseOrders),...data,status:"Draft",orderedOn:null,orderReference:null,cancellation:null});
+ }
+ function orderPurchase(s,pid,on,reference){
+  const p=find(s.purchaseOrders,pid);requireTrue(p.status==="Draft","Only a draft purchase order can be marked ordered.");
+  const d=date(on);requireTrue(d>=p.orderDate,"Order date cannot precede draft date.");
+  return replace(s,"purchaseOrders",pid,{...p,status:"Ordered",orderedOn:d,orderReference:str(reference,200,true)});
+ }
+ function received(s,pid,itemId){return s.purchaseReceipts.filter(r=>r.purchaseOrderId===pid).flatMap(r=>r.lines).filter(l=>l.itemId===itemId).reduce((n,l)=>n+l.quantity,0);}
+ function receivePurchase(s,pid,reference,on,quantities,at){
+  const p=find(s.purchaseOrders,pid);
+  requireTrue(["Ordered","Partially received"].includes(p.status),"Only ordered or partially received purchase orders can be received.");
+  const ref=str(reference,200,true),d=date(on);timestamp(at);requireTrue(d>=p.orderedOn,"Receipt date cannot precede order date.");
+  requireTrue(!s.purchaseReceipts.some(r=>r.purchaseOrderId===pid&&r.reference.toLowerCase()===ref.toLowerCase()),"Delivery reference already recorded for this purchase order.");
+  requireTrue(Array.isArray(quantities)&&quantities.length<=p.lines.length,"Invalid receipt lines.");
+  const seen=new Set(),lines=[];
+  for(const entry of quantities){
+   const line=p.lines.find(l=>l.itemId===entry.itemId);requireTrue(line&&!seen.has(entry.itemId),"Invalid or duplicate receipt item.");seen.add(entry.itemId);
+   const q=amount(entry.quantity,10000);if(!q)continue;
+   requireTrue(q<=line.quantity-received(s,pid,line.itemId),"Receipt exceeds outstanding quantity.");
+   lines.push({itemId:line.itemId,quantity:q,unitCost:line.unitCost});
+  }
+  requireTrue(lines.length,"Enter at least one positive receipt quantity.");
+  const rid=id("GR",s.purchaseReceipts);
+  let next=add(s,"purchaseReceipts",{id:rid,purchaseOrderId:pid,reference:ref,on:d,at,lines});
+  for(const l of lines){next=movement(next,l.itemId,"Receipt",String(l.quantity/100),pid+" / "+ref,at);const m=next.movements.at(-1);next=replace(next,"movements",m.id,{...m,purchaseOrderId:pid,purchaseReceiptId:rid,unitCost:l.unitCost});}
+  const done=p.lines.every(l=>received(next,pid,l.itemId)===l.quantity);
+  return replace(next,"purchaseOrders",pid,{...p,status:done?"Received":"Partially received"});
+ }
+ function cancelPurchase(s,pid,on,reason){
+  const p=find(s.purchaseOrders,pid);requireTrue(["Draft","Ordered"].includes(p.status)&&!s.purchaseReceipts.some(r=>r.purchaseOrderId===pid),"Cannot cancel a purchase order with receipts.");
+  const d=date(on);requireTrue(d>=(p.orderedOn||p.orderDate),"Invalid cancellation date.");
+  return replace(s,"purchaseOrders",pid,{...p,status:"Cancelled",cancellation:{on:d,reason:str(reason,200,true)}});
+ }
+ function validatePurchasing(s){
+  for(const sup of s.suppliers)supplierValues(sup);
+  const receiptIds=new Set();
+  for(const p of s.purchaseOrders){
+   find(s.suppliers,p.supplierId);supplierValues(p.supplierSnapshot);date(p.orderDate);str(p.reference,200);str(p.notes,1000);
+   if(p.expectedDate)requireTrue(date(p.expectedDate)>=p.orderDate,"Invalid expected date.");
+   requireTrue(["Draft","Ordered","Partially received","Received","Cancelled"].includes(p.status)&&Array.isArray(p.lines)&&p.lines.length>0&&p.lines.length<=50,"Invalid purchase order.");
+   const seen=new Set();
+   for(const l of p.lines){find(s.items,l.itemId);requireTrue(!seen.has(l.itemId)&&exact(l.quantity,1000000)&&l.quantity>0&&exact(l.unitCost)&&l.total===Math.round(l.quantity*l.unitCost/100),"Invalid purchase line.");seen.add(l.itemId);str(l.sku,50,true);str(l.description,160,true);}
+   const total=sums(p.lines);requireTrue(Object.keys(total).every(k=>total[k]===p[k]),"Invalid purchase order total.");
+   if(p.orderedOn){requireTrue(date(p.orderedOn)>=p.orderDate,"Invalid ordered date.");str(p.orderReference,200,true);}
+   else requireTrue(p.orderReference===null,"Unexpected order reference.");
+   if(p.status==="Draft")requireTrue(p.orderedOn===null&&p.cancellation===null,"Invalid purchase draft.");
+   else if(p.status==="Cancelled"){requireTrue(p.cancellation&&date(p.cancellation.on)>=(p.orderedOn||p.orderDate),"Invalid cancellation.");str(p.cancellation.reason,200,true);}
+   else requireTrue(p.orderedOn&&p.cancellation===null,"Ordered reference required.");
+   const rs=s.purchaseReceipts.filter(r=>r.purchaseOrderId===p.id);
+   requireTrue(!["Draft","Cancelled"].includes(p.status)||rs.length===0,"Unexpected purchase receipt.");
+   const refs=new Set();
+   for(const r of rs){
+    receiptIds.add(r.id);const ref=str(r.reference,200,true).toLowerCase();requireTrue(!refs.has(ref),"Duplicate delivery reference.");refs.add(ref);requireTrue(date(r.on)>=p.orderedOn,"Invalid receipt date.");timestamp(r.at);
+    requireTrue(Array.isArray(r.lines)&&r.lines.length>0&&r.lines.length<=p.lines.length,"Invalid receipt lines.");
+    const items=new Set();
+    for(const l of r.lines){const pl=p.lines.find(x=>x.itemId===l.itemId);requireTrue(pl&&!items.has(l.itemId)&&exact(l.quantity,1000000)&&l.quantity>0&&l.unitCost===pl.unitCost,"Invalid received line.");items.add(l.itemId);
+     const ms=s.movements.filter(m=>m.purchaseReceiptId===r.id&&m.itemId===l.itemId);requireTrue(ms.length===1&&ms[0].purchaseOrderId===p.id&&ms[0].kind==="Receipt"&&ms[0].delta===l.quantity&&ms[0].unitCost===l.unitCost&&ms[0].at===r.at,"Receipt and stock movement mismatch.");
+    }
+    requireTrue(s.movements.filter(m=>m.purchaseReceiptId===r.id).length===r.lines.length,"Unexpected receipt movement.");
+   }
+   const qty=p.lines.map(l=>[received(s,p.id,l.itemId),l.quantity]);
+   requireTrue(qty.every(([got,wanted])=>got<=wanted),"Purchase order over-received.");
+   if(["Ordered","Partially received","Received"].includes(p.status)){const expected=qty.every(([g,w])=>g===w)?"Received":qty.some(([g])=>g>0)?"Partially received":"Ordered";requireTrue(p.status===expected,"Purchase order status does not match receipts.");}
+  }
+  requireTrue(s.purchaseReceipts.every(r=>receiptIds.has(r.id)),"Orphan goods receipt.");
+  for(const m of s.movements)if(m.purchaseReceiptId||m.purchaseOrderId)requireTrue(receiptIds.has(m.purchaseReceiptId)&&s.purchaseReceipts.some(r=>r.id===m.purchaseReceiptId&&r.purchaseOrderId===m.purchaseOrderId),"Orphan purchase movement.");
+ }
  function seedInventory(s){
   const items=[["CAT6-305","Cat6 cable 305m","Networking","box","ADL-WH",8],["PSU-24V","24V power supply","Electrical","each","ADL-V01",4],["DIN-TERM","DIN rail terminal","Electrical","each","ADL-WH",120]];
   for(const [sku,name,category,unit,location,qty] of items){s=saveItem(s,{sku,name,category,unit,location,reorder:0});const i=s.items.at(-1);s=add(s,"movements",{id:id("M",s.movements),itemId:i.id,kind:"Opening",delta:qty*100,reference:"Original fictional inventory fixture",at:null,jobId:null,unitCost:null,unitSale:null});}
@@ -120,7 +210,7 @@ function operationsFactory(legacy){
  }
  function migrate(old){
   legacy.validate(old);
-  let s={version:2,customers:old.customers.map(c=>({id:c.id,...customerValues(c)})),quotes:[],jobs:[],invoices:[],items:[],movements:[]};
+  let s={version:2,customers:old.customers.map(c=>({id:c.id,...customerValues(c)})),quotes:[],jobs:[],invoices:[],items:[],movements:[],suppliers:[],purchaseOrders:[],purchaseReceipts:[]};
   s.quotes=old.quotes.map(q=>{
    const lines=[];if(q.materials)lines.push({type:"Material",itemId:null,description:"Legacy materials",quantity:100,unitPrice:q.materials,total:q.materials});
    if(q.hours)lines.push({type:"Labour",itemId:null,description:"Legacy labour",quantity:q.hours,unitPrice:q.rate,total:q.labour});
@@ -134,12 +224,13 @@ function operationsFactory(legacy){
  const initial=()=>migrate(legacy.initial());
  function validate(s){
   requireTrue(s&&s.version===2,"Unsupported demo data version.");
-  for(const [k,p] of [["customers","C"],["quotes","Q"],["jobs","WO"],["invoices","INV"],["items","P"],["movements","M"]]){
+  if(s.suppliers===undefined&&s.purchaseOrders===undefined&&s.purchaseReceipts===undefined)s={...s,suppliers:[],purchaseOrders:[],purchaseReceipts:[]};
+  for(const [k,p] of [["customers","C"],["quotes","Q"],["jobs","WO"],["invoices","INV"],["items","P"],["movements","M"],["suppliers","SUP"],["purchaseOrders","PO"],["purchaseReceipts","GR"]]){
    requireTrue(Array.isArray(s[k])&&s[k].every((r,i)=>r&&r.id===id(p,{length:i})),"Invalid "+k+" records.");
   }
   for(const c of s.customers)customerValues(c);
   const skus=new Set();
-  for(const i of s.items){const x=fieldsOf(i,itemFields,["sku","name","unit","location"]);requireTrue(x.sku===i.sku.toUpperCase()&&!skus.has(i.sku),"Invalid/duplicate SKU.");skus.add(i.sku);requireTrue((i.cost===null||exact(i.cost))&&(i.sale===null||exact(i.sale))&&exact(i.reorder),"Invalid stock prices or reorder quantity.");}
+  for(const i of s.items){const x=fieldsOf(i,itemFields,["sku","name","unit","location"]);requireTrue(x.sku===i.sku.toUpperCase()&&!skus.has(i.sku),"Invalid/duplicate SKU.");skus.add(i.sku);if(i.supplierId)find(s.suppliers,i.supplierId);requireTrue((i.cost===null||exact(i.cost))&&(i.sale===null||exact(i.sale))&&exact(i.reorder),"Invalid stock prices or reorder quantity.");}
   for(const q of s.quotes){
    find(s.customers,q.customerId);customerValues(q.customerSnapshot);str(q.description,200,true);str(q.siteAddress,500);str(q.reference,120);str(q.terms,1000);
    requireTrue(typeof q.legacy==="boolean"&&states.includes(q.status)&&Array.isArray(q.lines)&&q.lines.length>0&&q.lines.length<=50,"Invalid quote.");
@@ -175,9 +266,10 @@ function operationsFactory(legacy){
    if(m.kind==="Job usage"){const j=find(s.jobs,m.jobId);requireTrue(["In progress","Completed"].includes(j.status),"Invalid job usage.");}else requireTrue(m.jobId===null,"Unexpected job link.");
    const n=(balance.get(m.itemId)||0)+m.delta;requireTrue(Number.isSafeInteger(n)&&n>=0,"Negative stock.");balance.set(m.itemId,n);
   }
+  validatePurchasing(s);
   return s;
  }
- return {initial,migrate,validate,saveCustomer,saveItem,stock,movement,saveQuote,send,approve,decline,schedule,advance,note,time,invoice,amount,sums};
+ return {initial,migrate,validate,saveCustomer,saveItem,stock,movement,saveQuote,send,approve,decline,schedule,advance,note,time,invoice,amount,sums,saveSupplier,savePurchase,orderPurchase,receivePurchase,cancelPurchase,received};
 }
 const NordekOps=operationsFactory(typeof module!=="undefined"&&module.exports?require("./core.js"):NordekCore);
 if(typeof module!=="undefined")module.exports=NordekOps;
