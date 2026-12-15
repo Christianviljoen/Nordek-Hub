@@ -16,6 +16,11 @@ function tests(api){
  s=api.addPhoto(s,{quoteId:q,jobId:jid,stage:"Before",caption:"Test",reference:"Test",at,data:"data:image/png;base64,AAAA"});eq(api.photosFor(s,q).length,1);
  eq(api.validate(JSON.parse(JSON.stringify(s))).photos.length,4);
  eq(s.projects.length,1);eq(s.quotes[0].projectId,s.projects[0].id);eq(s.quotes[1].projectId,s.projects[0].id);eq(api.documentsFor(s,s.quotes[0].id).length,2);eq(api.documentsFor(s,s.quotes[1].id).length,2);eq(s.obligations.length,2);eq(api.dueStatus(s.obligations[0],on),"Due within 30 days");eq(api.dueStatus(s.obligations[1],on),"Evidence missing");reject(()=>api.saveQuote(s,{customerId:"C-001",projectId:s.projects[0].id,description:"Wrong customer",issued:on,lines:[{type:"Service",description:"Test",quantity:"1",unitPrice:"1"}]}));
+ const completed=s.jobs.find(j=>j.status==="Completed"),draft=s.invoices.find(i=>i.jobId===completed.id);
+ reject(()=>api.prepareMyob(s,s.jobs[0].id,at));
+ s=api.prepareMyob(s,completed.id,at);eq(s.invoices.length,1);eq(s.invoices[0].myobHandoff.status,"Prepared locally");
+ const payload=api.myobPayload(s,completed.id);eq(payload.transmitted,false);eq(payload.totalCents,draft.total);eq(payload.reference,draft.id);eq(payload.evidence.length,2);eq(Object.hasOwn(payload,"estimatedCost"),false);
+ eq(JSON.stringify(api.prepareMyob(s,completed.id,at)),JSON.stringify(s));eq(api.validate(s).invoices.length,1);
  return n;
 }
 console.log(tests(api)+" guided workflow assertions passed");

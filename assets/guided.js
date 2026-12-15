@@ -89,6 +89,22 @@ function guidedFactory(base){
   let d={...s,documentRefs:[]};for(const r of s.documentRefs){d=addDocument(d,r);req(JSON.stringify(d.documentRefs.at(-1))===JSON.stringify(r),"Invalid document reference.");}
   for(const o of s.obligations){const test=saveObligation(s,o,o.id).obligations.find(x=>x.id===o.id);req(JSON.stringify(test)===JSON.stringify(o),"Invalid compliance record.");}
  }
+ function myobPayload(s,jid){
+  const j=find(s.jobs,jid),q=find(s.quotes,j.quoteId);
+  req(j.status==="Completed","Complete the work order before preparing MYOB handoff.");
+  const invoice=s.invoices.find(i=>i.jobId===jid);
+  req(invoice,"Prepare an invoice draft first.");
+  const view=base.customerView(q);
+  const lines=q.presentation==="Lump sum"?[{description:q.description,quantity:1,unitPriceCents:q.subtotal,totalCents:q.subtotal,scope:view.lines.flatMap(l=>[l.description+" ("+l.measurement+")",...l.scope])}]:q.lines.map((l,i)=>({description:view.lines[i].description,quantity:l.quantity/100,unitPriceCents:l.unitPrice,totalCents:l.total,scope:view.lines[i].scope}));
+  return {schema:"NORDEK-DEMO-HANDOFF-1",destination:"MYOB",transmitted:false,reference:invoice.id,quoteId:q.id,workOrderId:j.id,customer:{name:q.customerSnapshot.name,contact:q.customerSnapshot.contact,email:q.customerSnapshot.email,billingAddress:q.customerSnapshot.billingAddress},currency:"AUD",pricesExcludeGST:true,lines,subtotalCents:invoice.subtotal,gstCents:invoice.gst,totalCents:invoice.total,evidence:photosFor(s,q.id).map(p=>({id:p.id,stage:p.stage,caption:p.caption,reference:p.reference}))};
+ }
+ function prepareMyob(s,jid,at){
+  stamp(at);const j=find(s.jobs,jid);req(j.status==="Completed","Complete the work order first.");
+  let next=s.invoices.some(i=>i.jobId===jid)?s:base.invoice(s,jid);
+  const invoice=next.invoices.find(i=>i.jobId===jid);
+  if(invoice.myobHandoff)return next;
+  return replace(next,"invoices",invoice.id,{...invoice,myobHandoff:{status:"Prepared locally",preparedAt:at,reference:invoice.id}});
+ }
  function initialise(s){return {...s,photos:s.photos??[],exampleLoaded:s.exampleLoaded??false,projects:s.projects??[],documentRefs:s.documentRefs??[],obligations:s.obligations??[]};}
  function validate(input){
   const s=initialise(base.validate(input));
@@ -96,6 +112,7 @@ function guidedFactory(base){
   for(const j of s.jobs)if(j.booking){req(j.technicianId&&j.scheduledDate&&j.status!=="Awaiting scheduling"&&clock(j.booking.end)>clock(j.booking.start),"Invalid reservation.");checkConflict(s,j);}
   let test={...s,photos:[]};
   for(const p of s.photos){const rebuilt=addPhoto(test,p);req(JSON.stringify(rebuilt.photos.at(-1))===JSON.stringify(p),"Invalid evidence record.");test=rebuilt;}
+  for(const i of s.invoices)if(i.myobHandoff){const m=i.myobHandoff;req(m.status==="Prepared locally"&&m.reference===i.id&&Object.keys(m).length===3,"Invalid MYOB handoff.");stamp(m.preparedAt);}
   validateRegisters(s);return s;
  }
  function example(s,on,at){
@@ -132,7 +149,7 @@ function guidedFactory(base){
   s=saveObligation(s,{category:"Site induction",title:"DEMO – Customer induction evidence",owner:"Demo service manager",due:on,reference:"",notes:"Example of missing evidence."});
   return {...s,exampleLoaded:true};
  }
- return {...base,initial:()=>initialise(base.initial()),migrate:x=>initialise(base.migrate(x)),upgrade:x=>initialise(base.upgrade(x)),validate,reserve,suggestedMinutes,standardTask,addPhoto,photosFor,saveProject,saveQuote,revise,addDocument,documentsFor,docTypes,saveObligation,dueStatus,obligationTypes,example};
+ return {...base,initial:()=>initialise(base.initial()),migrate:x=>initialise(base.migrate(x)),upgrade:x=>initialise(base.upgrade(x)),validate,reserve,suggestedMinutes,standardTask,addPhoto,photosFor,saveProject,saveQuote,revise,addDocument,documentsFor,docTypes,saveObligation,dueStatus,obligationTypes,myobPayload,prepareMyob,example};
 }
 const NordekGuided=guidedFactory(typeof module!=="undefined"&&module.exports?require("./catalogue.js"):NordekCatalogue);
 if(typeof module!=="undefined")module.exports=NordekGuided;

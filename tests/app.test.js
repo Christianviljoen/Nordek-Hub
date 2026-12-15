@@ -114,6 +114,9 @@ function test(){
  click("ops-field0","Open job card");click("ops-field0","Site photos");eq(location.hash,"#field4");
  f=firstForm("ops-field4");eq(all(f,n=>n.name==="quoteId")[0].value,firstJob.quoteId);set(f,"stage","Progress");set(f,"caption","Test image attachment");const input=all(f,n=>n.name==="file")[0];input.files=[{name:"demo.png",type:"image/png",size:68,data:tinyPng}];f.submit();eq(state().photos.at(-1).data,tinyPng);eq(state().photos.at(-1).reference,"demo.png");eq(all(get("ops-field4"),n=>n.tag==="img").some(n=>n.src===tinyPng),true);
  click("ops-field4","Return to job card");eq(location.hash,"#field0");eq(txt(get("ops-field0")).includes("Test image attachment"),true);
+ click("ops-hub6","Send to MYOB (demo)");eq(state().invoices.length,1);eq(state().invoices[0].myobHandoff.status,"Prepared locally");eq(txt(get("ops-hub6")).includes("NOT SENT"),true);
+ const payload=JSON.parse(all(get("ops-hub6"),n=>n.className==="myob-handoff-text")[0].value);eq(payload.transmitted,false);eq(payload.totalCents,13200);eq(payload.evidence.length,2);
+ click("ops-hub6","Close");click("ops-hub6","View MYOB handoff");eq(state().invoices.length,1);click("ops-hub6","Close");
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");

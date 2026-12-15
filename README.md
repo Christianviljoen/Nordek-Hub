@@ -46,7 +46,7 @@ node tests/app.test.js
 python -m unittest discover -s tests -p test_server.py -v
 ```
 
-Candidate evidence: 408 JavaScript assertions in the isolated JS runtime, plus static foundation checks; eight Linux loopback HTTP tests with disposable fixtures. The UI tests use a mocked DOM, not a browser. Actual Windows, browser and visual acceptance remain required.
+Candidate evidence: 425 JavaScript assertions in the isolated JS runtime, plus static foundation checks; eight Linux loopback HTTP tests with disposable fixtures. The UI tests use a mocked DOM, not a browser. Actual Windows, browser and visual acceptance remain required.
 
 ## Storage and compatibility
 Version 3 data is stored in `nordek.demo.v3`. On the same browser origin, when no v3 record exists, valid v2 data is mapped in memory; if v2 is absent, valid v1 is mapped through v2. The original v1/v2 keys are not overwritten. The first successful mutation saves v3 separately. The fictional lawn package and five example resources are seeded in the v3 model; historical v2 stock-linked quotes retain stock requirements but their historical costs are explicitly unknown. Existing accepted/locked quote totals and IDs remain. A different port has a different browser origin, so 8769 starts an isolated demo rather than importing records from 8767. No backup/import or concurrent-write guarantees. Use fictional records only.
@@ -68,3 +68,6 @@ Fictional browser-local records; no trusted authorisation, database, audit ident
 
 ## Additional v0.8 limits
 Single-employee same-day booking, no working-hours/leave enforcement, travel auto-planning, team or multi-day reservation. Existing date-only bookings do not block times until rescheduled. Browser-local image uploads (JPEG/PNG/WebP under 330 KB per file; quota applies), reference-only seeded evidence; no secure uploads, no PDF/photo attachment to MYOB, no automated email. Project linkage is quote-based; purchase orders, budgets and milestones not integrated. Documents are metadata and revision references only, not secure files. Compliance due status is informational, no notifications or verification. Demo technician filter is not authentication. Attendance clock-in/out, MYOB live connection, fleet odometer/fuel, expanded equipment lifecycle, and production ADMIN settings remain pending. Do not use real data.
+
+## MYOB placeholder
+HUB → Work orders or Invoice drafts → Send to MYOB (demo). Creates or reuses the local invoice draft, records a single prepared-local status and shows copyable approved charge/evidence-reference data. No external transmission or MYOB import format; no API or credentials. FIELD can prepare drafts; office handles handoff in the demo (not enforced security).
