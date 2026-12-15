@@ -1,11 +1,11 @@
 "use strict";
 (() => {
- const api=NordekCatalogue, key="nordek.demo.v3", priorKey="nordek.demo.v2", oldKey="nordek.demo.v1";
+ const api=NordekGuided, key="nordek.demo.v3", priorKey="nordek.demo.v2", oldKey="nordek.demo.v1";
  const get=id=>document.getElementById(id), money=v=>v==null?"Not set":new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(v/100);
  const units=v=>String(v/100), fieldMoney=v=>v==null?"":(v/100).toFixed(2);
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
  const now=()=>new Date().toISOString();
- let state=null;
+ let state=null, inventoryTab='stock', fieldEmployee='', focusedJob='';
  const activeEditors=new Map();
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(cls)e.className=cls;return e;};
  const append=(root,...items)=>{root.append(...items.filter(x=>x!==null&&x!==undefined));return root;};
@@ -33,7 +33,7 @@
    if(d.type==="select"){input=node("select");for(const [value,text] of d.options||[])input.add(new Option(text,value));}
    else if(d.type==="textarea"){input=node("textarea");input.rows=3;}
    else{input=node("input");input.type=d.type||"text";}
-   input.name=d.name;input.value=d.value??"";input.required=Boolean(d.required);
+   input.name=d.name;input.value=d.value??"";input.required=Boolean(d.required);if(d.type==="file")input.accept="image/jpeg,image/png,image/webp";
    if(d.maxLength)input.maxLength=d.maxLength;
    if(d.type==="number"){input.min=d.min??"0";input.max=d.max??"1000000";input.step=d.step??"0.01";}
    if(d.readOnly)input.readOnly=true;
@@ -47,7 +47,7 @@
   const submit=button(opts.submit||"Save",()=>{},opts.asset||"save","button-primary");submit.type="submit";
   actions.append(submit);if(opts.cancel)actions.append(button("Cancel",opts.cancel,"close"));
   f.append(actions,feedback);
-  f.addEventListener("submit",e=>{e.preventDefault();feedback.textContent="";try{const values=Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value]));onSubmit(values);const status=get("demo-message").textContent;if(status.startsWith("Not saved:"))feedback.textContent=status;}catch(err){const text="Not saved: "+err.message;msg(text,true);feedback.textContent=text;}});
+  f.addEventListener("submit",e=>{e.preventDefault();feedback.textContent="";try{const values=Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.type==="file"?v.files?.[0]:v.value]));onSubmit(values);const status=get("demo-message").textContent;if(status.startsWith("Not saved:"))feedback.textContent=status;}catch(err){const text="Not saved: "+err.message;msg(text,true);feedback.textContent=text;}});
   return {element:f,controls};
  }
  function section(id){const r=get("ops-"+id);r.replaceChildren();activeEditors.delete(r);return r;}
@@ -96,7 +96,7 @@
  const jobOptions=(predicate)=>[["","Select work order"],...state.jobs.filter(predicate).map(j=>[j.id,j.id+" · "+quoteFor(j).description])];
  function stockForm(i,close,jobMode=false,receiptOnly=false){
   const defs=[{name:"itemId",label:"SKU / stock item",type:"select",required:true,options:itemOptions(),value:i?.id||""}];
-  if(jobMode)defs.push({name:"jobId",label:"In-progress work order",type:"select",required:true,options:jobOptions(j=>j.status==="In progress")});
+  if(jobMode)defs.push({name:"jobId",label:"In-progress work order",type:"select",required:true,options:jobOptions(j=>j.status==="In progress"),value:focusedJob});
   if(!jobMode&&!receiptOnly)defs.push({name:"kind",label:"Movement",type:"select",required:true,options:["Receipt","Issue","Adjustment in","Adjustment out"].map(x=>[x,x])});
   defs.push({name:"quantity",label:"Quantity",type:"number",required:true,min:"0.01",value:"1"},{name:"reference",label:"Delivery, reason or job reference",required:true,maxLength:200,wide:true});
   return form(jobMode?"Record parts used":receiptOnly?"Record goods receipt":"Record stock movement",defs,v=>write(s=>api.movement(s,v.itemId,jobMode?"Job usage":receiptOnly?"Receipt":v.kind,v.quantity,v.reference,now(),jobMode?v.jobId:null),"Stock movement recorded."),{cancel:close,asset:"check"}).element;
@@ -106,10 +106,20 @@
   return table(lowOnly?"At or below reorder level":"Inventory",["SKU","Description","Location","On hand","Reorder","Cost ex GST","Sell ex GST","Supplier",...(edit?["Actions"]:[])],list.map(i=>row([i.sku,i.name,i.location,units(api.stock(state,i.id))+" "+i.unit,units(i.reorder),money(i.cost),money(i.sale),[state.suppliers.find(s=>s.id===i.supplierId)?.name,i.supplier].filter(Boolean).join(" · ")||"Not set",...(edit?[actionGroup(button("Edit",()=>editor(root,"Item details",close=>itemForm(i,close)),"edit"),button("Movement",()=>editor(root,"Stock movement",close=>stockForm(i,close)),"add"))]:[])],Object.values(i).join(" "))));
  }
  function movementTable(items=state.movements){return table("Stock movement history",["ID","Date","SKU","Movement","Quantity","Job / PO","Reference","Cost at movement"],newest(items).map(m=>row([m.id,m.at?m.at.slice(0,10):"Opening",state.items.find(i=>i.id===m.itemId).sku,m.kind,(m.delta>0?"+":"")+units(m.delta),m.jobId||m.purchaseOrderId||"—",m.reference,money(m.unitCost)])));}
+ function inventoryTabs(){
+  const choices=[["stock","Stock items","ops-hub4"],["movements","Stock movements","ops-movements"],["catalogue","Labour & services","ops-catalogue"],["packages","BOMs & standard tasks","ops-packages"]];
+  const root=get("inventory-tabs");root.replaceChildren();
+  for(const [id,label,target] of choices){
+   const b=button(label,()=>selectInventory(id),"forward");b.setAttribute("aria-pressed",String(inventoryTab===id));root.append(b);get(target).hidden=inventoryTab!==id;
+  }
+ }
+ function selectInventory(id){inventoryTab=id;inventoryTabs();}
  function inventory(){
-  const r=section("hub4");r.append(panel("Inventory register",actionGroup(button("New item",()=>editor(r,"Item details",close=>itemForm(null,close)),"add","button-primary"),button("Stock movement",()=>editor(r,"Stock movement",close=>stockForm(null,close)),"add"),button("Catalogue / BOMs",()=>get("ops-catalogue").scrollIntoView({block:"start"}),"forward"))),stockTable(r,true),movementTable());
+  const r=section("hub4"),m=section("movements");
+  r.append(panel("Stock items",node("p","Products physically held in stock. Edit item details and prices here; quantities change only through movements."),button("New item",()=>editor(r,"Item details",close=>itemForm(null,close)),"add","button-primary")),stockTable(r,true));
+  m.append(panel("Stock movements",node("p","Receipts, issues, adjustments and actual job consumption. This is the stock quantity history."),button("Stock movement",()=>editor(m,"Stock movement",close=>stockForm(null,close)),"add")),movementTable());
   const check=section("field3");check.append(stockTable(check));
-  const usage=section("field2");usage.append(panel("Manual stock usage",stockForm(null,null,true)),movementTable(state.movements.filter(m=>m.kind==="Job usage")));
+  const usage=section("field2");usage.append(panel("Record parts against a job",node("p","Select the work order and the actual quantity used. Stock is deducted only when saved."),stockForm(null,null,true)),movementTable(state.movements.filter(m=>m.kind==="Job usage")));
   purchasing();
  }
 
@@ -194,11 +204,14 @@
   measurement.addEventListener("input",update);append(box,node("h3",p.name+" · revision "+p.revision),node("p","Customer-visible scope:"),append(node("ul"),...p.scope.map(t=>node("li",t))),entry,result,button("Close",close,"close"));update();return box;
  }
  function catalogue(){
-  const r=section("catalogue");
-  r.append(panel("Item master, BOMs & service packages",node("p","Stock items are maintained above. Use catalogue items for labour, non-stock products, services, consumables, equipment usage and subcontract work. Package versions combine these resources without exposing internal cost to the customer."),actionGroup(button("New catalogue item",()=>editor(r,"Catalogue item",close=>resourceForm(null,close)),"add"),button("New BOM / package",()=>editor(r,"Package builder",close=>packageForm(null,close)),"add","button-primary"))),
-   table("Non-stock catalogue",["Code","Name","Type","Unit","Internal cost","Selling price","Status","Actions"],newest(state.resources).map(x=>row([x.code,x.name,x.type,x.unit,money(x.cost),money(x.sale),x.active?"Active":"Inactive",button("Edit resource",()=>editor(r,"Catalogue item",close=>resourceForm(x,close)),"edit")]))),
-   table("BOM and service package versions",["Code","Package","Type","Revision","Base measurement","Pricing","Status","Actions"],newest(state.packages).map(p=>row([p.code,p.name,p.kind,p.revision,units(p.baseMeasure)+" "+p.unit,p.mode+" · "+(["Markup","Margin"].includes(p.mode)?units(p.rate)+"%":money(p.rate)),api.latest(state,p)?"Current":"Historical",actionGroup(button("Estimate / view",()=>editor(r,"Package estimate (internal)",close=>packageEstimate(p,close)),"calculate"),api.latest(state,p)?button("New revision",()=>editor(r,"Package builder",close=>packageForm(p,close)),"edit"):null)]))));
+  const r=section("catalogue"),p=section("packages");
+  r.append(panel("Labour, services & non-stock items",node("p","Set reusable descriptions, internal costs and selling rates once. Labour is measured in hours; it is not stock."),button("New catalogue item",()=>editor(r,"Catalogue item",close=>resourceForm(null,close)),"add","button-primary")),
+   table("Non-stock catalogue",["Code","Name","Type","Unit","Internal cost","Selling price","Status","Actions"],newest(state.resources).map(x=>row([x.code,x.name,x.type,x.unit,money(x.cost),money(x.sale),x.active?"Active":"Inactive",button("Edit resource",()=>editor(r,"Catalogue item",close=>resourceForm(x,close)),"edit")]))));
+  p.append(panel("BOMs, packages & standard tasks",node("p","A standard task sets the same labour allowance and selling price every time. A package combines resources and a customer-visible scope. Actual job time is recorded separately."),actionGroup(button("New standard task",()=>editor(p,"Standard task",close=>form("",[{name:"code",label:"Task code",required:true,maxLength:50},{name:"name",label:"Task description",required:true,maxLength:160},{name:"resourceId",label:"Hourly labour rate",type:"select",required:true,options:[["","Select hourly rate"],...state.resources.filter(r=>r.active&&r.type==="Labour"&&r.unit.toLowerCase()==="hour"&&r.sale!==null).map(r=>[r.id,r.name+" · "+money(r.sale)+"/hour"])]},{name:"minutes",label:"Standard minutes per task",type:"number",required:true,min:"3",max:"600",step:"3",value:"15"},{name:"scope",label:"Customer-visible scope",type:"textarea",wide:true,required:true,maxLength:300}],v=>write(s=>api.standardTask(s,v),"Standard task saved as a reusable package."),{cancel:close,submit:"Save standard task"}).element),"add","button-primary"),button("New BOM / package",()=>editor(p,"Package builder",close=>packageForm(null,close)),"add"))),
+   table("BOM and service package versions",["Code","Package","Type","Revision","Base measurement","Pricing","Standard labour at base","Actions"],newest(state.packages).map(x=>{const hours=x.components.filter(c=>state.resources.some(r=>r.id===c.sourceId&&r.type==="Labour"&&r.unit.toLowerCase()==="hour")).reduce((n,c)=>n+c.quantity,0);return row([x.code,x.name,x.kind,x.revision,units(x.baseMeasure)+" "+x.unit,x.mode+" · "+(["Markup","Margin"].includes(x.mode)?units(x.rate)+"%":money(x.rate)),hours?String(hours*60/100)+" min":"—",actionGroup(button("Estimate / view",()=>editor(p,"Package estimate (internal)",close=>packageEstimate(x,close)),"calculate"),api.latest(state,x)?button("New revision",()=>editor(p,"Package builder",close=>packageForm(x,close)),"edit"):null)]);})));
+  inventoryTabs();
  }
+
  function quoteForm(q,close,startKind="normal"){
   const linesRoot=node("div",null,"quote-lines"),total=node("output",null,"quote-total"),lines=[];
   function update(){
@@ -229,8 +242,9 @@
    const entry=node("div",null,"quote-line"),controls={};
    const defs=[{name:"type",label:"Type",options:["Material","Labour","Service"].map(x=>[x,x]),value:l.type||"Material"},{name:"itemId",label:"Optional stock item",options:[["","Manual line"],...state.items.map(i=>[i.id,i.sku+" · "+i.name])],value:l.itemId||""},{name:"description",label:"Line description",required:true,maxLength:200,value:l.description||""},{name:"quantity",label:"Quantity / hours",type:"number",required:true,min:"0.01",max:"10000",value:l.quantity==null?"1":units(l.quantity)},{name:"unitPrice",label:"Unit price ex GST ($)",type:"number",required:true,value:fieldMoney(l.unitPrice)}];
    for(const d of defs)controls[d.name]=lineControl(entry,d);
-   controls.itemId.addEventListener("change",()=>{const i=state.items.find(i=>i.id===controls.itemId.value);if(i){controls.type.value="Material";controls.description.value=i.name;controls.unitPrice.value=fieldMoney(i.sale);update();}});
-   controls.type.addEventListener("change",()=>{if(controls.type.value!=="Material")controls.itemId.value="";});
+   function configure(){const material=controls.type.value==="Material";controls.itemId.disabled=!material;controls.itemId.parentElement?.classList.toggle("inactive-field",!material);if(!material)controls.itemId.value="";controls.quantity.parentElement?.querySelector("span")?.replaceChildren(controls.type.value==="Labour"?"Hours (decimal)":"Quantity");}
+   controls.itemId.addEventListener("change",()=>{if(controls.type.value!=="Material")return;const i=state.items.find(i=>i.id===controls.itemId.value);if(i){controls.description.value=i.name;controls.unitPrice.value=fieldMoney(i.sale);update();}});
+   controls.type.addEventListener("change",()=>{configure();update();});configure();
    record(entry,controls,{snapshotIndex:index});
   }
   function addPackage(l={},index){
@@ -250,10 +264,10 @@
   }
   const defs=[{name:"customerId",label:"Customer",type:"select",required:true,options:[["","Select customer"],...state.customers.map(c=>[c.id,c.name])],value:q?.customerId||"",disabled:Boolean(q?.revisesQuoteId),onChange:controls=>{const c=state.customers.find(c=>c.id===controls.customerId.value);if(c&&!controls.siteAddress.value)controls.siteAddress.value=c.siteAddress;}},{name:"description",label:"Job title / scope",required:true,maxLength:200,value:q?.description||""},{name:"issued",label:"Quotation date",type:"date",required:true,value:q?.issued||today()},{name:"validUntil",label:"Valid until",type:"date",value:q?.validUntil||""},{name:"reference",label:"Customer RFQ / reference",maxLength:120,value:q?.reference||""},{name:"presentation",label:"Customer price presentation",type:"select",options:[["Grouped","Grouped packages + individual items"],["Lump sum","One total; all scope listed"]],value:q?.presentation||"Grouped"},{name:"siteAddress",label:"Service site address",type:"textarea",maxLength:500,wide:true,value:q?.siteAddress||""},{name:"terms",label:"Scope details / terms / exclusions (customer-visible)",type:"textarea",maxLength:1000,wide:true,value:q?.terms||""}];
   const add=fn=>{if(lines.length<50)fn();else msg("Maximum 50 quote lines.",true);};
-  const f=form(q?"Edit draft "+q.id:"Prepare quotation",defs,v=>{v.lines=lines.map(l=>l.read());write(s=>api.saveQuote(s,v,q?.id||""),"Quotation draft saved. Record sending before customer approval.");},{cancel:close,submit:"Save quotation draft",extra:()=>append(node("div",null,"quote-line-editor"),node("h3","Quotation lines and grouped packages"),linesRoot,actionGroup(button("Add line",()=>add(()=>addLine()),"add"),button("Add catalogue item",()=>add(()=>addResource()),"add"),button("Add BOM / package",()=>add(()=>addPackage()),"add")),total,node("p","Internal estimates are not part of the customer preview. Previously saved recipe and resource costs are retained when editing the same draft line."))});
+  const f=form(q?"Edit draft "+q.id:"Prepare quotation",defs,v=>{v.lines=lines.map(l=>l.read());write(s=>api.saveQuote(s,v,q?.id||""),"Quotation draft saved. Record sending before customer approval.");},{cancel:close,submit:"Save quotation draft",extra:()=>append(node("div",null,"quote-line-editor"),node("h3","What are we quoting?"),node("p","Stock item: choose a SKU and quantity. Labour or service: choose Add catalogue item for a saved rate, or use a manual line if unusual. Standard task or complete job: Add BOM / package. Descriptions and prices fill from the selected catalogue; quantity is entered by you. 15 minutes = 0.25 hours."),linesRoot,actionGroup(button("Add line",()=>add(()=>addLine()),"add"),button("Add catalogue item",()=>add(()=>addResource()),"add"),button("Add BOM / package",()=>add(()=>addPackage()),"add")),total,node("p","Internal estimates are not part of the customer preview. Previously saved recipe and resource costs are retained when editing the same draft line."))});
   if(q)q.lines.forEach((l,i)=>l.packageSnapshot?addPackage(l,i):l.resourceSnapshot&&l.resourceSnapshot.type!=="Stock item"?addResource(l,i):addLine(l,i));
   else if(startKind==="package")addPackage();
-  else [{type:"Material"},{type:"Labour",description:"Labour"}].forEach(l=>addLine(l));
+  else addLine({type:"Material"});
   return f.element;
  }
  const quoteFor=j=>state.quotes.find(q=>q.id===j.quoteId);
@@ -299,7 +313,7 @@
   if(q.decline)box.append(node("p","Declined: "+q.decline.on+" · "+q.decline.reason));
   if(q.superseded)box.append(node("p","Superseded: "+q.superseded.on+" · "+q.superseded.reason+" · Replacement "+q.superseded.replacementId));
   if(q.revisesQuoteId)box.append(node("p","Revision of "+q.revisesQuoteId));
-  box.append(internalEstimate(q));
+  box.append(internalEstimate(q),photoPanel(q.id,"Linked before / after evidence"));
   const j=state.jobs.find(j=>j.quoteId===q.id);if(j)box.append(link("Work order "+j.id,"hub2"));
   return box;
  }
@@ -317,7 +331,7 @@
   });
  }
  function quotes(){
-  for(const id of ["hub1","field1"]){const r=section(id);r.append(panel("Quotations",actionGroup(button("New quotation",()=>editor(r,"Quotation editor",close=>quoteForm(null,close)),"add","button-primary"),button("New package quotation",()=>editor(r,"Quotation editor",close=>quoteForm(null,close,"package")),"add"),link("Manage catalogue / BOMs","hub4"))));
+  for(const id of ["hub1","field1"]){const r=section(id);r.append(panel("Quotations",actionGroup(button("New quotation",()=>editor(r,"Quotation editor",close=>quoteForm(null,close)),"add","button-primary"),button("New package quotation",()=>editor(r,"Quotation editor",close=>quoteForm(null,close,"package")),"add"),button("Manage catalogue / BOMs",()=>{selectInventory("packages");location.hash="#hub4";},"forward"))));
    r.append(table("Quotation register",["Quote","Customer","Scope","Date","Status","Total inc GST","Actions"],newest(state.quotes).map(q=>row([q.id,q.customerSnapshot.name,q.description,q.issued||"Unknown",q.status,money(q.total),actionGroup(button("View",()=>quoteAction(r,q,"view"),"info"),button("Customer preview",()=>editor(r,"Customer quotation preview",close=>customerPreview(q,close)),"info"),q.status==="Draft"?button("Edit",()=>quoteAction(r,q,"edit"),"edit"):null,q.status==="Draft"?button("Mark sent",()=>quoteAction(r,q,"send"),"check"):null,q.status==="Sent"?button("Customer approval",()=>quoteAction(r,q,"approve"),"check"):null,q.status==="Sent"?button("Decline",()=>quoteAction(r,q,"decline"),"close"):null,q.status==="Sent"?button("Revise",()=>quoteAction(r,q,"revise"),"edit"):null)]))));}
  }
 
@@ -331,7 +345,10 @@
  }
  function openJob(root,jid){const j=state.jobs.find(x=>x.id===jid);editor(root,"Work order detail",close=>append(node("div"),jobDetail(j,root),button("Close",close,"close")));}
  function jobDetail(j,root){
-  const q=quoteFor(j),box=node("div");append(box,node("h3",j.id+" · "+q.description),node("p",j.status+" · Quote "+q.id),node("p","Customer: "+q.customerSnapshot.name+" · "+(q.customerSnapshot.contact||"Contact not set")+" · "+(q.customerSnapshot.phone||"No phone")),node("p","Site: "+(q.siteAddress||q.customerSnapshot.siteAddress||"Not set")),node("p","Approval: "+(q.approval?q.approval.on+" · "+q.approval.reference:"Legacy record; evidence unavailable")),node("p","Scheduled: "+(j.scheduledDate||"Not scheduled")+" · Technician: "+(j.technician||"Unassigned")),node("p","Instructions: "+(j.instructions||"Not set")));
+  const q=quoteFor(j),box=node("div");append(box,node("h3",j.id+" · "+q.description),node("p",j.status+" · Quote "+q.id),node("p","Customer: "+q.customerSnapshot.name+" · "+(q.customerSnapshot.contact||"Contact not set")+" · "+(q.customerSnapshot.phone||"No phone")),node("p","Site: "+(q.siteAddress||q.customerSnapshot.siteAddress||"Not set")),node("p","Approval: "+(q.approval?q.approval.on+" · "+q.approval.reference:"Legacy record; evidence unavailable")),node("p","Scheduled: "+(j.scheduledDate||"Not scheduled")+(j.booking?" · "+j.booking.start+"–"+j.booking.end:"")+" · Technician: "+(j.technician||"Unassigned")),node("p","Instructions: "+(j.instructions||"Not set")));
+  if(j.status==="Scheduled")box.append(button("Start this job",()=>{if(write(s=>api.advance(s,j.id,now()),"Job started."))openJob(root,j.id);},"start","button-primary"));
+  if(j.status==="In progress")box.append(panel("Do the job",node("p","Record evidence and actual time against this job; no need to remember its number."),actionGroup(jobShortcut("Site photos","field4",j.id),jobShortcut("Log hours","field5",j.id),jobShortcut("Use parts","field2",j.id),jobShortcut("Job notes","field7",j.id))));
+  box.append(photoPanel(q.id,"Before / progress / after evidence"));
   if(j.startedAt)box.append(node("p","Started: "+j.startedAt));
   if(j.completion)box.append(node("p","Completed "+j.completion.on+" · "+j.completion.summary));
   if(j.signOff)box.append(node("p","External acknowledgement "+j.signOff.on+" · "+j.signOff.name+" · "+j.signOff.reference+" · "+j.signOff.notes));
@@ -353,34 +370,71 @@
   return box;
  }
  function scheduleForm(j,close){
-  const choices=[["","Manual fictional technician"],...state.employees.filter(e=>e.status==="Active").map(e=>[e.id,e.name+" · "+e.role])];
-  const f=form("Schedule "+j.id,[{name:"scheduledDate",label:"Scheduled date",type:"date",value:j.scheduledDate||today(),required:true},{name:"technicianId",label:"Employee assignment",type:"select",options:choices,value:choices.some(c=>c[0]===j.technicianId)?j.technicianId:""},{name:"technician",label:"Manual name (only if no employee selected)",value:j.technician,maxLength:160},{name:"instructions",label:"Site instructions / work requirements",type:"textarea",value:j.instructions,maxLength:1000,wide:true}],v=>write(s=>api.schedule(s,j.id,v),"Work order scheduled."),{cancel:close,submit:"Save schedule"});
-  return f.element;
+  const minutes=api.suggestedMinutes(quoteFor(j)),length=Math.min(480,Math.max(15,minutes||60)),finish=480+length;
+  const fmt=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+  return append(node("div"),node("p",minutes?"Quote labour estimate: "+minutes+" minutes. Adjust the reservation to include travel/preparation if needed.":"No standard labour duration is available; enter the required reservation."),form("Reserve technician for "+j.id,[{name:"scheduledDate",label:"Scheduled date",type:"date",value:j.scheduledDate||today(),required:true},{name:"technicianId",label:"Employee to reserve",type:"select",required:true,options:[["","Select active employee"],...state.employees.filter(e=>e.status==="Active").map(e=>[e.id,e.name+" · "+e.role])],value:j.technicianId||""},{name:"startTime",label:"Start time (local)",type:"time",required:true,value:j.booking?.start||"08:00"},{name:"endTime",label:"Finish time (local)",type:"time",required:true,value:j.booking?.end||fmt(finish)},{name:"instructions",label:"Site instructions / travel notes",type:"textarea",value:j.instructions,maxLength:1000,wide:true}],v=>write(s=>api.reserve(s,j.id,v),"Technician time reserved. Overlaps checked."),{cancel:close,submit:"Reserve time"}).element);
  }
  function jobTable(root,title,list,mode){
-  return table(title,["Work order","Quote","Customer","Scope","Date","Technician","Status","Actions"],list.map(j=>{const q=quoteFor(j),billed=state.invoices.some(i=>i.jobId===j.id),actions=[button("Open",()=>openJob(root,j.id),"info")];
+  return table(title,["Work order","Quote","Customer","Scope","Date / reserved time","Technician","Status","Actions"],list.map(j=>{const q=quoteFor(j),billed=state.invoices.some(i=>i.jobId===j.id),actions=[button("Open",()=>openJob(root,j.id),"info")];
    if(["Awaiting scheduling","Scheduled"].includes(j.status)&&mode!=="field")actions.push(button(j.status==="Scheduled"?"Reschedule":"Schedule",()=>editor(root,"Scheduling",close=>scheduleForm(j,close)),"edit"));
    if(j.status==="Scheduled")actions.push(button("Start",()=>write(s=>api.advance(s,j.id,now()),"Job started."),"start"));
    if(j.status==="In progress")actions.push(link("Log hours","field5"),link("Use parts","field2"),link("Notes","field7"),button("Complete",()=>editor(root,"Complete job",close=>append(node("div"),node("p","Confirm all fictional work, time and parts have been recorded for "+j.id+". Completion makes job entries read-only."),form("",[{name:"on",label:"Completion date",type:"date",value:today(),required:true},{name:"summary",label:"Work completed / outstanding items",type:"textarea",required:true,maxLength:1000,wide:true}],v=>write(s=>api.complete(s,j.id,v.on,v.summary),"Work order completed."),{cancel:close,submit:"Confirm completion",asset:"check"}).element)),"check"));
    if(j.status==="Completed"&&!j.signOff)actions.push(link("Customer acknowledgement","field8"));
    if(j.status==="Completed"&&!billed)actions.push(button("Create invoice draft",()=>write(s=>api.invoice(s,j.id),"Invoice draft created at approved quote value."),"add"));
-   return row([j.id,q.id,q.customerSnapshot.name,q.description,j.scheduledDate||"Not scheduled",j.technician||"Unassigned",j.status,actionGroup(...actions)]);}));
+   return row([j.id,q.id,q.customerSnapshot.name,q.description,j.scheduledDate?j.scheduledDate+" · "+(j.booking?j.booking.start+"–"+j.booking.end:"Time not reserved"):"Not scheduled",j.technician||"Unassigned",j.status,actionGroup(...actions)]);}));
+ }
+
+ function loadExample(){write(s=>api.example(s,today(),now()),"Example loaded. Open FIELD → My jobs, or HUB → Scheduling and Quotations.");}
+ function demoPanel(){const r=section("demo");r.append(panel("Try a complete fictional workflow",node("p","Load a training customer, technician, standard 15-minute task, approved scheduled work order, and a completed job with invoice draft. No existing records are replaced."),state.exampleLoaded?node("p","Example loaded. Open FIELD → My jobs."):button("Load guided example",loadExample,"add","button-primary"),actionGroup(link("My jobs","field0"),link("Scheduling","hub3"),link("Quotations","hub1"))));}
+ function fieldJobPanel(root,list){
+  const selector=node("select");selector.setAttribute("aria-label","Fictional technician");
+  selector.add(new Option("All jobs (demo overview)",""));for(const e of state.employees)selector.add(new Option(e.name,e.id));selector.value=fieldEmployee;
+  selector.addEventListener("change",()=>{fieldEmployee=selector.value;jobs();});
+  root.append(panel("Start here: your tablet job list",node("p","Choose the demo technician, then open the assigned job. Check the site, scope, parts and instructions; start the job; record evidence and actual time; complete and request acknowledgement. This filter is a demo, not login security."),selector,state.exampleLoaded?null:button("Load guided example",loadExample,"add","button-primary")));
+  const cards=node("div",null,"field-job-grid");
+  const filtered=list.filter(j=>(!fieldEmployee||j.technicianId===fieldEmployee)&&j.status!=="Completed");
+  for(const j of filtered){const q=quoteFor(j);cards.append(panel(j.id+" · "+q.description,node("p",q.customerSnapshot.name+" · "+(q.siteAddress||q.customerSnapshot.siteAddress||"Site not set")),node("p",j.status+" | "+(j.scheduledDate||"Not scheduled")+" "+(j.booking?j.booking.start+"–"+j.booking.end:"")+" | "+(j.technician||"Unassigned")),button("Open job card",()=>openJob(root,j.id),"info","button-primary")));}
+  if(!filtered.length)cards.append(node("p","No active jobs for this selection. Load the example or approve a quotation and reserve a technician."));
+  root.append(cards);
+ }
+ function jobShortcut(label,route,jid){return button(label,()=>{focusedJob=jid;jobs();photos();location.hash="#"+route;},"forward");}
+ function photoPanel(qid,title="Site evidence"){
+  const items=api.photosFor(state,qid),r=panel(title);
+  if(!items.length)r.append(node("p","No before/after evidence linked yet."));
+  for(const p of items){const card=node("div",null,"evidence-card");
+   if(p.data){const img=node("img");img.src=p.data;img.alt=p.caption;img.loading="lazy";card.append(img);}
+   append(card,node("strong",p.stage+" · "+p.caption),node("p",p.reference+" | "+p.at.slice(0,10)+(p.data?"":" | Reference only (no image)")));r.append(card);}
+  return r;
+ }
+ function photos(){
+  const root=section("field4"),selected=state.jobs.find(j=>j.id===focusedJob),quoteOptions=[["","Select quote"],...state.quotes.map(q=>[q.id,q.id+" · "+q.description])];
+  root.append(panel("Before / progress / after evidence",node("p","Evidence is stored once against a quotation and optionally its work order. Quote and invoice-draft views show the same records. Add only fictional/test images. Browser-local, maximum about 330 KB per image; no secure file store or automatic MYOB attachment."),form("",[{name:"quoteId",label:"Quotation",type:"select",required:true,options:quoteOptions,value:selected?.quoteId||""},{name:"stage",label:"Photo stage",type:"select",options:["Before","Progress","After"].map(x=>[x,x]),required:true,value:"Before"},{name:"caption",label:"What does this show?",required:true,maxLength:300,wide:true},{name:"reference",label:"Reference or filename (optional if image selected)",maxLength:200},{name:"file",label:"Optional test image (JPEG/PNG/WebP)",type:"file",wide:true}],v=>{
+   const j=state.jobs.find(j=>j.quoteId===v.quoteId);
+   const submit=data=>write(s=>api.addPhoto(s,{quoteId:v.quoteId,jobId:j?.id??null,stage:v.stage,caption:v.caption,reference:v.reference||v.file?.name||"",at:now(),data}),"Site evidence linked to quotation and any associated work order.");
+   if(!v.file){submit(null);return;}
+   if(!["image/jpeg","image/png","image/webp"].includes(v.file.type)||v.file.size>330000){msg("Not saved: Select a JPEG, PNG or WebP under 330 KB.",true);return;}
+   const reader=new FileReader();reader.onload=()=>submit(reader.result);reader.onerror=()=>msg("Not saved: Unable to read image.",true);reader.readAsDataURL(v.file);
+  },{submit:"Save linked evidence"}).element));
+  for(const q of state.quotes.filter(q=>api.photosFor(state,q.id).length))root.append(photoPanel(q.id,q.id+" · "+q.description));
  }
  function jobs(){
   for(const [id,mode,title] of [["hub2","hub","Work order register"],["field0","field","My jobs"],["hub3","hub","Scheduling queue"],["field11","field","Scheduled work"]]){
    const r=section(id);let list=newest(state.jobs);
    if(id==="hub3")list=list.filter(j=>["Awaiting scheduling","Scheduled"].includes(j.status));
    if(id==="field11")list=list.filter(j=>j.scheduledDate&&j.status!=="Completed").sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate));
-   if(id==="field0")r.append(panel("Technician tools",actionGroup(link("Log hours","field5"),link("Use parts","field2"),link("Job notes","field7"))));
+   if(id==="field0"){fieldJobPanel(r,list);if(fieldEmployee)list=list.filter(j=>j.technicianId===fieldEmployee);}
+   if(id==="hub3")r.append(panel("Reservations",node("p","Reserve one active employee on a local date and time range. Overlaps are rejected. Adjacent bookings are allowed; completed jobs release their active reservation. Multi-person, leave and multi-day calendar not implemented.")));
+   if(id==="field11")r.append(panel("Your booked work",node("p","This list shows scheduled date/time reservations. Select the technician in My jobs to filter this view."),link("Choose technician","field0"))); 
+   if(id==="field11"&&fieldEmployee)list=list.filter(j=>j.technicianId===fieldEmployee);
    r.append(jobTable(r,title,list,mode));
   }
-  const notes=section("field7");notes.append(panel("Add a job note",form("",[{name:"jobId",label:"Work order",type:"select",required:true,options:jobOptions(j=>j.status!=="Completed")},{name:"text",label:"Note",type:"textarea",wide:true,required:true,maxLength:1000}],v=>write(s=>api.note(s,v.jobId,v.text,now()),"Job note saved."),{submit:"Save note"}).element),table("All job notes",["Work order","Timestamp","Note"],newest(state.jobs.flatMap(j=>j.notes.map(n=>row([j.id,n.at,n.text]))))));
+  const notes=section("field7");notes.append(panel("Add a job note",form("",[{name:"jobId",label:"Work order",type:"select",required:true,options:jobOptions(j=>j.status!=="Completed"),value:focusedJob},{name:"text",label:"Note",type:"textarea",wide:true,required:true,maxLength:1000}],v=>write(s=>api.note(s,v.jobId,v.text,now()),"Job note saved."),{submit:"Save note"}).element),table("All job notes",["Work order","Timestamp","Note"],newest(state.jobs.flatMap(j=>j.notes.map(n=>row([j.id,n.at,n.text]))))));
   const sign=section("field8");sign.append(panel("Record external customer acknowledgement",node("p","This is a record of an acknowledgement obtained outside NORDEK, not a digital signature, legal certificate or automated customer approval."),form("",[{name:"jobId",label:"Completed work order",type:"select",required:true,options:jobOptions(j=>j.status==="Completed"&&!j.signOff)},{name:"on",label:"Acknowledgement date",type:"date",required:true,value:today()},{name:"name",label:"Customer representative",required:true,maxLength:120},{name:"reference",label:"External acknowledgement / email reference",required:true,maxLength:200,wide:true},{name:"notes",label:"Comments",type:"textarea",wide:true,maxLength:1000}],v=>write(s=>api.signOff(s,v.jobId,v.on,v.name,v.reference,v.notes),"External customer acknowledgement recorded."),{submit:"Record acknowledgement"}).element),table("Completed job acknowledgements",["Work order","Customer","Date","Representative","Reference"],newest(state.jobs.filter(j=>j.status==="Completed")).map(j=>row([j.id,quoteFor(j).customerSnapshot.name,j.signOff?.on||"Not recorded",j.signOff?.name||"—",j.signOff?.reference||"—"]))));
   const timeRows=()=>newest(state.jobs.flatMap(j=>j.timeEntries.map(t=>row([j.id,j.technician||"Unassigned",t.on,units(t.hours),money(t.costRate),money(t.costRate==null?null:Math.round(t.hours*t.costRate/100)),t.detail]))));
-  for(const id of ["hub9","field5"]){const r=section(id);r.append(panel("Record labour",form("",[{name:"jobId",label:"In-progress work order",type:"select",required:true,options:jobOptions(j=>j.status==="In progress")},{name:"on",label:"Work date",type:"date",required:true,value:today()},{name:"hours",label:"Hours",type:"number",required:true,min:"0.01",max:"24"},{name:"resourceId",label:"Labour resource (optional)",type:"select",options:[["","No labour resource"],...state.resources.filter(r=>r.active&&r.type==="Labour"&&r.unit.toLowerCase()==="hour").map(r=>[r.id,r.name+" · "+money(r.cost)+"/"+r.unit])]},{name:"override",label:"Actual hourly cost ex GST ($); blank uses catalogue cost",type:"number"},{name:"detail",label:"Work performed",type:"textarea",wide:true,required:true,maxLength:300}],v=>write(s=>api.time(s,v.jobId,v.on,v.hours,v.detail,v.resourceId,v.override),"Labour entry saved."),{submit:"Save hours"}).element),table("Labour register",["Work order","Assigned technician","Date","Hours","Cost rate","Recorded cost","Details"],timeRows()));}
+  for(const id of ["hub9","field5"]){const r=section(id);r.append(panel("Record labour",form("",[{name:"jobId",label:"In-progress work order",type:"select",required:true,options:jobOptions(j=>j.status==="In progress"),value:focusedJob},{name:"on",label:"Work date",type:"date",required:true,value:today()},{name:"hours",label:"Hours",type:"number",required:true,min:"0.01",max:"24"},{name:"resourceId",label:"Labour resource (optional)",type:"select",options:[["","No labour resource"],...state.resources.filter(r=>r.active&&r.type==="Labour"&&r.unit.toLowerCase()==="hour").map(r=>[r.id,r.name+" · "+money(r.cost)+"/"+r.unit])]},{name:"override",label:"Actual hourly cost ex GST ($); blank uses catalogue cost",type:"number"},{name:"detail",label:"Work performed",type:"textarea",wide:true,required:true,maxLength:300}],v=>write(s=>api.time(s,v.jobId,v.on,v.hours,v.detail,v.resourceId,v.override),"Labour entry saved."),{submit:"Save hours"}).element),table("Labour register",["Work order","Assigned technician","Date","Hours","Cost rate","Recorded cost","Details"],timeRows()));}
  }
  function invoices(){
-  for(const id of ["hub6","field9"]){const r=section(id);r.append(table("Invoice draft register",["Draft","Work order","Customer","Subtotal","GST","Total","Status"],newest(state.invoices).map(i=>{const j=state.jobs.find(j=>j.id===i.jobId),q=quoteFor(j);return row([i.id,j.id,q.customerSnapshot.name,money(i.subtotal),money(i.gst),money(i.total),"Draft only"]);})),panel("Billing basis",node("p","Drafts use approved quotation values. Actual job hours and material use are recorded separately; variations, tax invoices, payment, credit notes and accounting reconciliation are not implemented.")));}
+  for(const id of ["hub6","field9"]){const r=section(id);r.append(table("Invoice draft register",["Draft","Work order","Customer","Subtotal","GST","Total","Status","Evidence"],newest(state.invoices).map(i=>{const j=state.jobs.find(j=>j.id===i.jobId),q=quoteFor(j);return row([i.id,j.id,q.customerSnapshot.name,money(i.subtotal),money(i.gst),money(i.total),"Draft only",button("View evidence ("+api.photosFor(state,q.id).length+")",()=>editor(r,"Linked quotation and invoice evidence",close=>append(node("div"),photoPanel(q.id,q.id+" / "+i.id),button("Close",close,"close"))),"info")]);})),panel("Billing basis",node("p","Drafts use approved quotation values. Actual job hours and material use are recorded separately; variations, tax invoices, payment, credit notes and accounting reconciliation are not implemented.")));}
  }
  function metrics(title,values){const grid=node("div",null,"summary-grid");for(const [label,value] of values)grid.append(append(node("div",null,"summary-card"),node("span",label),node("strong",value,"summary-value")));return panel(title,grid);}
  function executive(){
@@ -426,7 +480,7 @@
   }
  }
  function render(){
-  customers();quotes();jobs();inventory();catalogue();invoices();executive();employees();assets();
+  customers();quotes();jobs();inventory();catalogue();invoices();executive();employees();assets();demoPanel();photos();
   const counts={customers:state.customers.length,quotes:state.quotes.length,jobs:state.jobs.filter(j=>j.status!=="Completed").length,invoices:state.invoices.length};
   for(const [k,v] of Object.entries(counts))get("summary-"+k).textContent=String(v);
   get("workflow-stats").textContent=counts.customers+" demo customers | "+counts.quotes+" quotations | "+counts.jobs+" open jobs | "+counts.invoices+" invoice drafts";

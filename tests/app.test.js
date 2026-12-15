@@ -1,5 +1,5 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/catalogue.js");
+const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/guided.js");
 function test(){
  let count=0;function eq(a,b){if(a!==b)throw Error("Expected "+b+", got "+a);count++;}
  class Node {
@@ -26,7 +26,7 @@ function test(){
  const legacy=require("../assets/core.js"),old=JSON.stringify(legacy.initial()),stored={"nordek.demo.v1":old};let fail=false;
  const localStorage={getItem:k=>stored[k]??null,setItem:(k,v)=>{if(fail)throw Error("quota");stored[k]=v;}};
  const app=fs.readFileSync(path.join(__dirname,"..","assets/app.js"),"utf8");
- new Function("NordekCatalogue","document","window","localStorage","Node","Option","URL",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL);
+ new Function("NordekGuided","document","window","localStorage","Node","Option","URL",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL);
  const state=()=>JSON.parse(stored["nordek.demo.v3"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
  const click=(root,label)=>{const b=all(get(root),x=>x.tag==="button"&&txt(x)===label)[0];if(!b)throw Error("Missing button "+label+" in "+root);b.click();};
  const firstForm=root=>all(get(root),n=>n.tag==="form")[0];
@@ -45,10 +45,10 @@ function test(){
  click("ops-hub5","Receive");f=firstForm("ops-hub5");set(f,"reference","D-2");set(f,"qty-P-001","3");f.submit();eq(state().purchaseOrders[0].status,"Received");eq(ops.stock(state(),"P-001"),1300);
  click("ops-hub1","New quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Test install");
  const inputs=all(f,n=>n.tag==="input"||n.tag==="select");
- const lineControls=all(f,n=>n.className==="quote-line");eq(lineControls.length,2);
+ const addLine=all(f,n=>n.tag==="button"&&txt(n)==="Add line")[0];addLine.click();const lineControls=all(f,n=>n.className==="quote-line");eq(lineControls.length,2);
  const lineInputs=(n)=>all(n,x=>x.tag==="input"||x.tag==="select");
  let li=lineInputs(lineControls[0]);li[2].value="Cable";li[3].value="3";li[4].value="150";
- li=lineInputs(lineControls[1]);li[3].value="4";li[4].value="120";
+ li=lineInputs(lineControls[1]);li[0].value="Labour";li[2].value="Labour";li[3].value="4";li[4].value="120";
  f.submit();eq(state().quotes[0].total,102300);eq(state().jobs.length,0);
  click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();eq(state().quotes[0].status,"Sent");eq(state().jobs.length,0);
  click("ops-hub1","Customer approval");f=firstForm("ops-hub1");set(f,"reference","Demo email");f.submit();eq(state().jobs[0].status,"Awaiting scheduling");
@@ -64,13 +64,13 @@ function test(){
  click("ops-hub2","Create invoice draft");eq(state().invoices[0].total,102300);eq(get("summary-invoices").textContent,"1");
  click("ops-hub0","View / edit");f=firstForm("ops-hub0");set(f,"phone","0400 000 000");f.submit();eq(state().customers[1].phone,"0400 000 000");eq(state().quotes[0].customerSnapshot.phone,"");
  click("ops-hub1","New quotation");click("ops-hub1","New quotation");eq(all(get("ops-hub1"),n=>n.tag==="form").length,1);f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Revision test");
- const rlines=all(f,n=>n.className==="quote-line");li=lineInputs(rlines[0]);li[2].value="Material";li[3].value="1";li[4].value="100";li=lineInputs(rlines[1]);li[3].value="1";li[4].value="120";f.submit();eq(state().quotes.length,2);
+ all(f,n=>n.tag==="button"&&txt(n)==="Add line")[0].click();const rlines=all(f,n=>n.className==="quote-line");li=lineInputs(rlines[0]);li[2].value="Material";li[3].value="1";li[4].value="100";li=lineInputs(rlines[1]);li[0].value="Labour";li[2].value="Labour";li[3].value="1";li[4].value="120";f.submit();eq(state().quotes.length,2);
  click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();click("ops-hub1","Revise");f=firstForm("ops-hub1");set(f,"reference","Scope revised");f.submit();eq(state().quotes[1].status,"Superseded");eq(state().quotes[2].status,"Draft");eq(state().quotes[2].revisesQuoteId,"Q-002");eq(state().jobs.length,1);
 
  // v0.7 catalogue + customer-visible quotation + operational checklist.
  eq(state().packages.length,1);eq(state().resources.length,5);
  click("ops-catalogue","New catalogue item");f=firstForm("ops-catalogue");set(f,"code","LAB-TECH");set(f,"name","Assembly labour");set(f,"unit","hour");set(f,"cost","50");set(f,"sale","100");f.submit();eq(state().resources.length,6);
- click("ops-catalogue","New BOM / package");f=firstForm("ops-catalogue");set(f,"code","PANEL");set(f,"name","Panel assembly");set(f,"kind","BOM");set(f,"unit","each");set(f,"mode","Fixed");set(f,"rate","500");set(f,"scope","Build control panel\nTest panel");
+ click("ops-packages","New BOM / package");f=firstForm("ops-packages");set(f,"code","PANEL");set(f,"name","Panel assembly");set(f,"kind","BOM");set(f,"unit","each");set(f,"mode","Fixed");set(f,"rate","500");set(f,"scope","Build control panel\nTest panel");
  let comp=all(f,n=>n.className==="package-component")[0];set(comp,"sourceId","P-001");set(comp,"quantity","2");f.submit();eq(state().packages.length,2);
  click("ops-hub1","New package quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Lawn example");
  let pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"packageId","PKG-001");set(pkg,"measurement","500");f.submit();
