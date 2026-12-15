@@ -120,7 +120,7 @@
   m.append(panel("Stock movements",node("p","Receipts, issues, adjustments and actual job consumption. This is the stock quantity history."),button("Stock movement",()=>editor(m,"Stock movement",close=>stockForm(null,close)),"add")),movementTable());
   const check=section("field3");check.append(stockTable(check));
   const usage=section("field2");usage.append(panel("Record parts against a job",node("p","Select the work order and the actual quantity used. Stock is deducted only when saved."),stockForm(null,null,true)),movementTable(state.movements.filter(m=>m.kind==="Job usage")));
-  purchasing();
+  purchasing();returnJob(usage);
  }
 
  const supplierFields=[["name","Supplier name",160,true],["contact","Contact person",120],["email","Email",160],["phone","Phone",50],["account","Account reference",100],["address","Address",500],["notes","Notes",1000]];
@@ -404,7 +404,11 @@
   if(!filtered.length)cards.append(node("p","No active jobs for this selection. Load the example or approve a quotation and reserve a technician."));
   root.append(cards);
  }
- function jobShortcut(label,route,jid){return button(label,()=>{focusedJob=jid;jobs();photos();registers();location.hash="#"+route;},"forward");}
+ function jobShortcut(label,route,jid){return button(label,()=>{focusedJob=jid;jobs();inventory();photos();registers();location.hash="#"+route;},"forward");}
+ function returnJob(root){
+  const j=state.jobs.find(j=>j.id===focusedJob);if(!j)return;
+  root.prepend(panel("Working on "+j.id,button("Return to job card",()=>{jobs();location.hash="#field0";openJob(get("ops-field0"),j.id);},"back")));
+ }
  function photoPanel(qid,title="Site evidence"){
   const items=api.photosFor(state,qid),r=panel(title);
   if(!items.length)r.append(node("p","No before/after evidence linked yet."));
@@ -422,7 +426,7 @@
    if(!["image/jpeg","image/png","image/webp"].includes(v.file.type)||v.file.size>330000){msg("Not saved: Select a JPEG, PNG or WebP under 330 KB.",true);return;}
    const reader=new FileReader();reader.onload=()=>submit(reader.result);reader.onerror=()=>msg("Not saved: Unable to read image.",true);reader.readAsDataURL(v.file);
   },{submit:"Save linked evidence"}).element));
-  for(const q of state.quotes.filter(q=>api.photosFor(state,q.id).length))root.append(photoPanel(q.id,q.id+" · "+q.description));
+  for(const q of state.quotes.filter(q=>api.photosFor(state,q.id).length))root.append(photoPanel(q.id,q.id+" · "+q.description));returnJob(root);
  }
  function jobs(){
   for(const [id,mode,title] of [["hub2","hub","Work order register"],["field0","field","My jobs"],["hub3","hub","Scheduling queue"],["field11","field","Scheduled work"]]){
@@ -433,12 +437,13 @@
    if(id==="hub3")r.append(panel("Reservations",node("p","Reserve one active employee on a local date and time range. Overlaps are rejected. Adjacent bookings are allowed; completed jobs release their active reservation. Multi-person, leave and multi-day calendar not implemented.")));
    if(id==="field11")r.append(panel("Your booked work",node("p","This list shows scheduled date/time reservations. Select the technician in My jobs to filter this view."),link("Choose technician","field0"))); 
    if(id==="field11"&&fieldEmployee)list=list.filter(j=>j.technicianId===fieldEmployee);
-   r.append(jobTable(r,title,list,mode));
+   if(id==="field0"){const history=node("details",null,"panel");history.append(node("summary","All work orders / completed history"),jobTable(r,title,list,mode));r.append(history);}else r.append(jobTable(r,title,list,mode));
   }
   const notes=section("field7");notes.append(panel("Add a job note",form("",[{name:"jobId",label:"Work order",type:"select",required:true,options:jobOptions(j=>j.status!=="Completed"),value:focusedJob},{name:"text",label:"Note",type:"textarea",wide:true,required:true,maxLength:1000}],v=>write(s=>api.note(s,v.jobId,v.text,now()),"Job note saved."),{submit:"Save note"}).element),table("All job notes",["Work order","Timestamp","Note"],newest(state.jobs.flatMap(j=>j.notes.map(n=>row([j.id,n.at,n.text]))))));
   const sign=section("field8");sign.append(panel("Record external customer acknowledgement",node("p","This is a record of an acknowledgement obtained outside NORDEK, not a digital signature, legal certificate or automated customer approval."),form("",[{name:"jobId",label:"Completed work order",type:"select",required:true,options:jobOptions(j=>j.status==="Completed"&&!j.signOff),value:focusedJob},{name:"on",label:"Acknowledgement date",type:"date",required:true,value:today()},{name:"name",label:"Customer representative",required:true,maxLength:120},{name:"reference",label:"External acknowledgement / email reference",required:true,maxLength:200,wide:true},{name:"notes",label:"Comments",type:"textarea",wide:true,maxLength:1000}],v=>write(s=>api.signOff(s,v.jobId,v.on,v.name,v.reference,v.notes),"External customer acknowledgement recorded."),{submit:"Record acknowledgement"}).element),table("Completed job acknowledgements",["Work order","Customer","Date","Representative","Reference"],newest(state.jobs.filter(j=>j.status==="Completed")).map(j=>row([j.id,quoteFor(j).customerSnapshot.name,j.signOff?.on||"Not recorded",j.signOff?.name||"—",j.signOff?.reference||"—"]))));
   const timeRows=()=>newest(state.jobs.flatMap(j=>j.timeEntries.map(t=>row([j.id,j.technician||"Unassigned",t.on,units(t.hours),money(t.costRate),money(t.costRate==null?null:Math.round(t.hours*t.costRate/100)),t.detail]))));
-  for(const id of ["hub9","field5"]){const r=section(id);r.append(panel("Record labour",form("",[{name:"jobId",label:"In-progress work order",type:"select",required:true,options:jobOptions(j=>j.status==="In progress"),value:focusedJob},{name:"on",label:"Work date",type:"date",required:true,value:today()},{name:"hours",label:"Hours",type:"number",required:true,min:"0.01",max:"24"},{name:"resourceId",label:"Labour resource (optional)",type:"select",options:[["","No labour resource"],...state.resources.filter(r=>r.active&&r.type==="Labour"&&r.unit.toLowerCase()==="hour").map(r=>[r.id,r.name+" · "+money(r.cost)+"/"+r.unit])]},{name:"override",label:"Actual hourly cost ex GST ($); blank uses catalogue cost",type:"number"},{name:"detail",label:"Work performed",type:"textarea",wide:true,required:true,maxLength:300}],v=>write(s=>api.time(s,v.jobId,v.on,v.hours,v.detail,v.resourceId,v.override),"Labour entry saved."),{submit:"Save hours"}).element),table("Labour register",["Work order","Assigned technician","Date","Hours","Cost rate","Recorded cost","Details"],timeRows()));}
+  for(const id of ["hub9","field5"]){const r=section(id);r.append(panel("Record labour",form("",[{name:"jobId",label:"In-progress work order",type:"select",required:true,options:jobOptions(j=>j.status==="In progress"),value:focusedJob},{name:"on",label:"Work date",type:"date",required:true,value:today()},{name:"hours",label:"Hours",type:"number",required:true,min:"0.01",max:"24"},{name:"resourceId",label:"Labour resource (optional)",type:"select",options:[["","No labour resource"],...state.resources.filter(r=>r.active&&r.type==="Labour"&&r.unit.toLowerCase()==="hour").map(r=>[r.id,r.name+" · "+money(r.cost)+"/"+r.unit])]},{name:"override",label:"Actual hourly cost ex GST ($); blank uses catalogue cost",type:"number"},{name:"detail",label:"Work performed",type:"textarea",wide:true,required:true,maxLength:300}],v=>write(s=>api.time(s,v.jobId,v.on,v.hours,v.detail,v.resourceId,v.override),"Labour entry saved."),{submit:"Save hours"}).element),table("Labour register",["Work order","Assigned technician","Date","Hours","Cost rate","Recorded cost","Details"],timeRows()));if(id==="field5")returnJob(r);}
+  returnJob(notes);returnJob(sign);
  }
  function invoices(){
   for(const id of ["hub6","field9"]){const r=section(id);r.append(table("Invoice draft register",["Draft","Work order","Customer","Subtotal","GST","Total","Status","Evidence"],newest(state.invoices).map(i=>{const j=state.jobs.find(j=>j.id===i.jobId),q=quoteFor(j);return row([i.id,j.id,q.customerSnapshot.name,money(i.subtotal),money(i.gst),money(i.total),"Draft only",button("View evidence ("+api.photosFor(state,q.id).length+")",()=>editor(r,"Linked quotation and invoice evidence",close=>append(node("div"),photoPanel(q.id,q.id+" / "+i.id),button("Close",close,"close"))),"info")]);})),panel("Billing basis",node("p","Drafts use approved quotation values. Actual job hours and material use are recorded separately; variations, tax invoices, payment, credit notes and accounting reconciliation are not implemented.")));}
@@ -507,7 +512,7 @@
   section("executive9").append(table("Compliance review",["Category","Obligation","Owner","Due","Review status","Evidence"],obligationRows(false)));
   for(const [route,category,desc] of [["field6","Site safety","Review the applicable approved site documents with the responsible person before work. References below do not establish safety or authorisation."],["field10","Manual","Find the approved equipment manual reference related to the job. No actual file is stored here."]]){
    const r=section(route),j=state.jobs.find(x=>x.id===focusedJob),items=(j?api.documentsFor(state,j.quoteId):state.documentRefs).filter(d=>d.category===category);
-   r.append(panel(category+" references",node("p",desc),node("p",j?"Selected work order: "+j.id:"All fictional references; open a job card first to filter by job."),link("My jobs","field0")),documentList(items,category+" register"));
+   r.append(panel(category+" references",node("p",desc),node("p",j?"Selected work order: "+j.id:"All fictional references; open a job card first to filter by job."),link("My jobs","field0")),documentList(items,category+" register"));returnJob(r);
   }
  }
  function render(){

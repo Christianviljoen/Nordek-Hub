@@ -21,12 +21,14 @@ function test(){
  document.baseURI="http://127.0.0.1:8768/index.html";
  const printDoc={documentElement:{},head:new Node("head"),body:new Node("body"),createElement:t=>new Node(t)};
  const printWin={document:printDoc,opener:{},print:()=>printCalls++,close:()=>{closed=true;}};
- const window={addEventListener:(k,fn)=>events[k]=fn,open:()=>printWin};
+ const window={addEventListener:(k,fn)=>events[k]=fn,open:()=>printWin};const location={hash:""};
+ const tinyPng="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2K0AAAAASUVORK5CYII=";
+ class FileReaderMock{readAsDataURL(file){this.result=file.data;this.onload();}}
  class URLMock {constructor(path,base){this.href=base.slice(0,base.lastIndexOf("/")+1)+path;}}
  const legacy=require("../assets/core.js"),old=JSON.stringify(legacy.initial()),stored={"nordek.demo.v1":old};let fail=false;
  const localStorage={getItem:k=>stored[k]??null,setItem:(k,v)=>{if(fail)throw Error("quota");stored[k]=v;}};
  const app=fs.readFileSync(path.join(__dirname,"..","assets/app.js"),"utf8");
- new Function("NordekGuided","document","window","localStorage","Node","Option","URL",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL);
+ new Function("NordekGuided","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
  const state=()=>JSON.parse(stored["nordek.demo.v3"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
  const click=(root,label)=>{const b=all(get(root),x=>x.tag==="button"&&txt(x)===label)[0];if(!b)throw Error("Missing button "+label+" in "+root);b.click();};
  const firstForm=root=>all(get(root),n=>n.tag==="form")[0];
@@ -109,6 +111,9 @@ function test(){
  // Before/after links appear on the invoice without duplicating the records.
  click("ops-hub6","View evidence (2)");eq(txt(get("ops-hub6")).includes("post-service condition"),true);click("ops-hub6","Close");
  f=firstForm("ops-field4");set(f,"quoteId",firstJob.quoteId);set(f,"stage","After");set(f,"caption","Demo finished fitting");set(f,"reference","TEST-AFTER");f.submit();eq(ops.photosFor(state(),firstJob.quoteId).length,2);eq(state().photos.at(-1).jobId,firstJob.id);
+ click("ops-field0","Open job card");click("ops-field0","Site photos");eq(location.hash,"#field4");
+ f=firstForm("ops-field4");eq(all(f,n=>n.name==="quoteId")[0].value,firstJob.quoteId);set(f,"stage","Progress");set(f,"caption","Test image attachment");const input=all(f,n=>n.name==="file")[0];input.files=[{name:"demo.png",type:"image/png",size:68,data:tinyPng}];f.submit();eq(state().photos.at(-1).data,tinyPng);eq(state().photos.at(-1).reference,"demo.png");eq(all(get("ops-field4"),n=>n.tag==="img").some(n=>n.src===tinyPng),true);
+ click("ops-field4","Return to job card");eq(location.hash,"#field0");eq(txt(get("ops-field0")).includes("Test image attachment"),true);
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");
