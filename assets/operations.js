@@ -160,7 +160,7 @@ function operationsFactory(legacy){
   requireTrue(lines.length,"Enter at least one positive receipt quantity.");
   const rid=id("GR",s.purchaseReceipts);
   let next=add(s,"purchaseReceipts",{id:rid,purchaseOrderId:pid,reference:ref,on:d,at,lines});
-  for(const l of lines){next=movement(next,l.itemId,"Receipt",String(l.quantity/100),pid+" / "+ref,at);const m=next.movements.at(-1);next=replace(next,"movements",m.id,{...m,purchaseOrderId:pid,purchaseReceiptId:rid,unitCost:l.unitCost});}
+  for(const l of lines){next=movement(next,l.itemId,"Receipt",String(l.quantity/100),ref,at);const m=next.movements.at(-1);next=replace(next,"movements",m.id,{...m,purchaseOrderId:pid,purchaseReceiptId:rid,unitCost:l.unitCost});}
   const done=p.lines.every(l=>received(next,pid,l.itemId)===l.quantity);
   return replace(next,"purchaseOrders",pid,{...p,status:done?"Received":"Partially received"});
  }

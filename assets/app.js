@@ -80,6 +80,7 @@
  }
  const itemFields=[["sku","SKU",50,true],["name","Item description",160,true],["category","Category",80],["unit","Unit",30,true],["location","Stock location",100,true],["supplier","Supplier reference",160],["notes","Item notes",500]];
  function itemForm(i,close){const defs=itemFields.map(([name,label,maxLength,required])=>({name,label,maxLength,required,value:i?.[name]??"",wide:name==="notes",type:name==="notes"?"textarea":"text"}));
+  defs.push({name:"supplierId",label:"Preferred supplier",type:"select",options:[["","Not assigned"],...state.suppliers.map(s=>[s.id,s.name])],value:i?.supplierId||""});
   defs.push({name:"cost",label:"Unit cost ex GST ($)",type:"number",value:fieldMoney(i?.cost)},{name:"sale",label:"Unit selling price ex GST ($)",type:"number",value:fieldMoney(i?.sale)},{name:"reorder",label:"Reorder level",type:"number",value:i?units(i.reorder):"0",required:true});
   return form(i?"Edit "+i.id:"New inventory item",defs,v=>write(s=>api.saveItem(s,v,i?.id||""),i?"Inventory item updated.":"Item created. Record a receipt to add stock."),{cancel:close}).element;
  }
@@ -94,14 +95,54 @@
  }
  function stockTable(root,edit=false,lowOnly=false){
   const list=state.items.filter(i=>!lowOnly||api.stock(state,i.id)<=i.reorder);
-  return table(lowOnly?"At or below reorder level":"Inventory",["SKU","Description","Location","On hand","Reorder","Cost ex GST","Sell ex GST","Supplier",...(edit?["Actions"]:[])],list.map(i=>row([i.sku,i.name,i.location,units(api.stock(state,i.id))+" "+i.unit,units(i.reorder),money(i.cost),money(i.sale),i.supplier||"Not set",...(edit?[actionGroup(button("Edit",()=>editor(root,"Item details",close=>itemForm(i,close)),"edit"),button("Movement",()=>editor(root,"Stock movement",close=>stockForm(i,close)),"add"))]:[])],Object.values(i).join(" "))));
+  return table(lowOnly?"At or below reorder level":"Inventory",["SKU","Description","Location","On hand","Reorder","Cost ex GST","Sell ex GST","Supplier",...(edit?["Actions"]:[])],list.map(i=>row([i.sku,i.name,i.location,units(api.stock(state,i.id))+" "+i.unit,units(i.reorder),money(i.cost),money(i.sale),[state.suppliers.find(s=>s.id===i.supplierId)?.name,i.supplier].filter(Boolean).join(" · ")||"Not set",...(edit?[actionGroup(button("Edit",()=>editor(root,"Item details",close=>itemForm(i,close)),"edit"),button("Movement",()=>editor(root,"Stock movement",close=>stockForm(i,close)),"add"))]:[])],Object.values(i).join(" "))));
  }
- function movementTable(items=state.movements){return table("Stock movement history",["ID","Date","SKU","Movement","Quantity","Job","Reference","Cost at movement"],newest(items).map(m=>row([m.id,m.at?m.at.slice(0,10):"Opening",state.items.find(i=>i.id===m.itemId).sku,m.kind,(m.delta>0?"+":"")+units(m.delta),m.jobId||"—",m.reference,money(m.unitCost)])));}
+ function movementTable(items=state.movements){return table("Stock movement history",["ID","Date","SKU","Movement","Quantity","Job / PO","Reference","Cost at movement"],newest(items).map(m=>row([m.id,m.at?m.at.slice(0,10):"Opening",state.items.find(i=>i.id===m.itemId).sku,m.kind,(m.delta>0?"+":"")+units(m.delta),m.jobId||m.purchaseOrderId||"—",m.reference,money(m.unitCost)])));}
  function inventory(){
-  let r=section("hub4");r.append(panel("Inventory register",actionGroup(button("New item",()=>editor(r,"Item details",close=>itemForm(null,close)),"add","button-primary"),button("Stock movement",()=>editor(r,"Stock movement",close=>stockForm(null,close)),"add"))),stockTable(r,true),movementTable());
-  r=section("field3");r.append(stockTable(r));
-  r=section("field2");r.append(panel("Manual stock usage",stockForm(null,null,true)),movementTable(state.movements.filter(m=>m.kind==="Job usage")));
-  r=section("hub5");r.append(panel("Goods receipt",stockForm(null,null,false,true)),stockTable(r,false,true),movementTable(state.movements.filter(m=>m.kind==="Receipt")));
+  const r=section("hub4");r.append(panel("Inventory register",actionGroup(button("New item",()=>editor(r,"Item details",close=>itemForm(null,close)),"add","button-primary"),button("Stock movement",()=>editor(r,"Stock movement",close=>stockForm(null,close)),"add"))),stockTable(r,true),movementTable());
+  const check=section("field3");check.append(stockTable(check));
+  const usage=section("field2");usage.append(panel("Manual stock usage",stockForm(null,null,true)),movementTable(state.movements.filter(m=>m.kind==="Job usage")));
+  purchasing();
+ }
+
+ const supplierFields=[["name","Supplier name",160,true],["contact","Contact person",120],["email","Email",160],["phone","Phone",50],["account","Account reference",100],["address","Address",500],["notes","Notes",1000]];
+ function supplierForm(sup,close){return form(sup?"Edit "+sup.id:"New supplier",supplierFields.map(([name,label,maxLength,required])=>({name,label,maxLength,required,value:sup?.[name]||"",wide:["address","notes"].includes(name),type:["address","notes"].includes(name)?"textarea":name==="email"?"email":name==="phone"?"tel":"text"})),v=>write(s=>api.saveSupplier(s,v,sup?.id||""),"Supplier saved."),{cancel:close}).element;}
+ function purchaseForm(p,close){
+  const root=node("div",null,"quote-lines"),total=node("output",null,"quote-total"),lines=[];
+  function update(){try{const t=api.sums(lines.map(l=>({total:Math.round(api.amount(l.quantity.value,10000)*api.amount(l.unitCost.value)/100)})));total.textContent="Subtotal "+money(t.subtotal)+" · GST "+money(t.gst)+" · Total "+money(t.total);}catch{total.textContent="Enter valid quantities and costs.";}}
+  function addLine(l={}){
+   const entry=node("div",null,"purchase-line"),controls={};
+   const defs=[{name:"itemId",label:"Stock item",options:itemOptions(),value:l.itemId||""},{name:"quantity",label:"Order quantity",value:l.quantity==null?"1":units(l.quantity),max:"10000"},{name:"unitCost",label:"Unit cost ex GST ($)",value:fieldMoney(l.unitCost),max:"1000000"}];
+   for(const d of defs){const label=node("label"),input=node(d.options?"select":"input");input.name=d.name;if(d.options){for(const [v,t] of d.options)input.add(new Option(t,v));}else{input.type="number";input.step="0.01";input.min=d.name==="quantity"?"0.01":"0";input.max=d.max;}input.required=true;input.value=d.value;controls[d.name]=input;append(label,node("span",d.label),input);entry.append(label);input.addEventListener("input",update);}
+   controls.itemId.addEventListener("change",()=>{const i=state.items.find(i=>i.id===controls.itemId.value);if(i)controls.unitCost.value=fieldMoney(i.cost);update();});
+   entry.append(button("Remove line",()=>{if(lines.length===1){msg("A purchase order needs at least one line.",true);return;}lines.splice(lines.indexOf(controls),1);entry.remove();update();},"delete"));lines.push(controls);root.append(entry);update();
+  }
+  const f=form(p?"Edit "+p.id:"Prepare purchase order",[{name:"supplierId",label:"Supplier",type:"select",required:true,options:[["","Select supplier"],...state.suppliers.map(s=>[s.id,s.name])],value:p?.supplierId||""},{name:"orderDate",label:"Order date",type:"date",required:true,value:p?.orderDate||today()},{name:"expectedDate",label:"Expected delivery date",type:"date",value:p?.expectedDate||""},{name:"reference",label:"Internal reference",maxLength:200,value:p?.reference||""},{name:"notes",label:"Notes",type:"textarea",wide:true,maxLength:1000,value:p?.notes||""}],v=>{v.lines=lines.map(l=>Object.fromEntries(Object.entries(l).map(([k,x])=>[k,x.value])));write(s=>api.savePurchase(s,v,p?.id||""),"Purchase order draft saved.");},{cancel:close,submit:"Save purchase order",extra:()=>append(node("div",null,"quote-line-editor"),node("h3","Order lines"),root,button("Add line",()=>{if(lines.length<50)addLine();else msg("Maximum 50 lines.",true);},"add"),total)});
+  (p?.lines||[{}]).forEach(addLine);return f.element;
+ }
+ function purchaseDetail(p){const r=node("div");append(r,node("h3",p.id+" · "+p.supplierSnapshot.name),node("p",p.status+" · Date "+p.orderDate+" · Expected "+(p.expectedDate||"Not set")),node("p","Supplier contact: "+(p.supplierSnapshot.contact||"Not set")+" · "+(p.supplierSnapshot.email||"No email")),node("p","Reference: "+(p.reference||"Not set")+" · "+p.notes),table("Purchase order lines",["SKU","Item","Ordered","Received","Outstanding","Unit cost ex GST"],p.lines.map(l=>{const got=api.received(state,p.id,l.itemId);return row([l.sku,l.description,units(l.quantity),units(got),units(l.quantity-got),money(l.unitCost)]);})),node("p","Total inc GST: "+money(p.total),"quote-total"));
+  if(p.orderedOn)r.append(node("p","Marked ordered: "+p.orderedOn+" · "+p.orderReference));
+  if(p.cancellation)r.append(node("p","Cancelled: "+p.cancellation.on+" · "+p.cancellation.reason));
+  r.append(table("Goods receipts",["Receipt","Date","Delivery reference","Lines"],state.purchaseReceipts.filter(g=>g.purchaseOrderId===p.id).map(g=>row([g.id,g.on,g.reference,g.lines.length]))));return r;
+ }
+ function purchaseAction(root,p,mode){
+  if(mode==="view")return editor(root,"Purchase order details",close=>append(node("div"),purchaseDetail(p),button("Close",close,"close")));
+  if(mode==="edit")return editor(root,"Purchase order editor",close=>purchaseForm(p,close));
+  if(mode==="receive")return editor(root,"Receive "+p.id,close=>{
+   const remaining=p.lines.map(l=>({...l,remaining:l.quantity-api.received(state,p.id,l.itemId)})).filter(l=>l.remaining>0);
+   const defs=[{name:"reference",label:"Delivery docket / reference",required:true,maxLength:200},{name:"on",label:"Receipt date",type:"date",required:true,value:today()},...remaining.map(l=>({name:"qty-"+l.itemId,label:l.sku+" · "+l.description+" (outstanding "+units(l.remaining)+")",type:"number",required:true,max:units(l.remaining),value:"0"}))];
+   return append(node("div"),node("p","Record quantities physically received. Saving adds stock and updates the order; costs on the receipt are retained separately from item master prices."),form("",defs,v=>write(s=>api.receivePurchase(s,p.id,v.reference,v.on,remaining.map(l=>({itemId:l.itemId,quantity:v["qty-"+l.itemId]})),now()),"Goods receipt recorded and stock updated."),{cancel:close,submit:"Record goods receipt",asset:"check"}).element);
+  });
+  const ordered=mode==="order";
+  editor(root,ordered?"Mark purchase order placed":"Cancel purchase order",close=>append(node("div"),node("p",p.id+" · "+p.supplierSnapshot.name+". "+(ordered?"Record an order already placed outside NORDEK. No email is sent.":"Cancellation is only allowed before any receipts.")),form("",[{name:"on",label:"Date",type:"date",value:today(),required:true},{name:"reference",label:ordered?"External order confirmation / reference":"Cancellation reason",required:true,maxLength:200,wide:true}],v=>write(s=>ordered?api.orderPurchase(s,p.id,v.on,v.reference):api.cancelPurchase(s,p.id,v.on,v.reference),ordered?"Purchase order marked ordered.":"Purchase order cancelled."),{cancel:close,submit:ordered?"Mark ordered":"Confirm cancellation"}).element));
+ }
+ function purchasing(){
+  const r=section("hub5");
+  r.append(panel("Procurement",actionGroup(button("New supplier",()=>editor(r,"Supplier details",close=>supplierForm(null,close)),"add"),button("New purchase order",()=>{if(!state.suppliers.length){msg("Create a supplier first.",true);return;}editor(r,"Purchase order editor",close=>purchaseForm(null,close));},"add","button-primary"))),
+   table("Purchase orders",["PO","Supplier","Date","Expected","Status","Total inc GST","Actions"],newest(state.purchaseOrders).map(p=>row([p.id,p.supplierSnapshot.name,p.orderDate,p.expectedDate||"Not set",p.status,money(p.total),actionGroup(button("View",()=>purchaseAction(r,p,"view"),"info"),p.status==="Draft"?button("Edit",()=>purchaseAction(r,p,"edit"),"edit"):null,p.status==="Draft"?button("Mark ordered",()=>purchaseAction(r,p,"order"),"check"):null,["Ordered","Partially received"].includes(p.status)?button("Receive",()=>purchaseAction(r,p,"receive"),"add"):null,["Draft","Ordered"].includes(p.status)?button("Cancel order",()=>purchaseAction(r,p,"cancel"),"close"):null)]))),
+   table("Supplier register",["ID","Supplier","Contact","Phone / email","Account","Actions"],newest(state.suppliers).map(s=>row([s.id,s.name,s.contact||"Not set",[s.phone,s.email].filter(Boolean).join(" / ")||"Not set",s.account||"Not set",button("Edit",()=>editor(r,"Supplier details",close=>supplierForm(s,close)),"edit")],Object.values(s).join(" ")))),
+   stockTable(r,false,true),table("Goods receipt register",["ID","Purchase order","Date","Delivery reference","Lines"],newest(state.purchaseReceipts).map(g=>row([g.id,g.purchaseOrderId,g.on,g.reference,g.lines.length]))),
+   panel("Standalone receipt",node("p","Use only for stock not received against a purchase order. Do not enter the same delivery twice."),stockForm(null,null,false,true)),movementTable(state.movements.filter(m=>m.kind==="Receipt")));
  }
  function quoteForm(q,close){
   const linesRoot=node("div",null,"quote-lines"),total=node("output",null,"quote-total"),lines=[];

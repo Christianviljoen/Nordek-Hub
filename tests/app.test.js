@@ -31,6 +31,13 @@ function test(){
  eq(state().customers.length,2);eq(state().customers[1].contact,"Test Contact");eq(get("summary-customers").textContent,"2");eq(stored["nordek.demo.v1"],old);
  click("ops-hub4","Edit");f=firstForm("ops-hub4");set(f,"cost","100");set(f,"sale","150");f.submit();
  eq(state().items.at(0).cost,10000);
+ click("ops-hub4","New item");f=firstForm("ops-hub4");set(f,"sku","TEST-NEW");set(f,"name","Test new item");set(f,"unit","each");set(f,"location","TEST");f.submit();eq(state().items.length,4);
+ click("ops-hub5","New supplier");f=firstForm("ops-hub5");set(f,"name","Fictional supplier");set(f,"email","supply@example.invalid");f.submit();eq(state().suppliers.length,1);
+ click("ops-hub5","New purchase order");f=firstForm("ops-hub5");set(f,"supplierId","SUP-001");
+ const pl=all(f,n=>n.className==="purchase-line")[0];set(pl,"itemId","P-001");set(pl,"quantity","5");set(pl,"unitCost","90");f.submit();eq(state().purchaseOrders[0].subtotal,45000);
+ click("ops-hub5","Mark ordered");f=firstForm("ops-hub5");set(f,"reference","Demo external order");f.submit();eq(state().purchaseOrders[0].status,"Ordered");
+ click("ops-hub5","Receive");f=firstForm("ops-hub5");set(f,"reference","D-1");set(f,"qty-P-001","2");f.submit();eq(state().purchaseOrders[0].status,"Partially received");eq(ops.stock(state(),"P-001"),1000);
+ click("ops-hub5","Receive");f=firstForm("ops-hub5");set(f,"reference","D-2");set(f,"qty-P-001","3");f.submit();eq(state().purchaseOrders[0].status,"Received");eq(ops.stock(state(),"P-001"),1300);
  click("ops-hub1","New quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","Test install");
  const inputs=all(f,n=>n.tag==="input"||n.tag==="select");
  const lineControls=all(f,n=>n.className==="quote-line");eq(lineControls.length,2);
@@ -43,7 +50,7 @@ function test(){
  click("ops-hub2","Schedule");f=firstForm("ops-hub2");set(f,"technician","Test technician");f.submit();eq(state().jobs[0].status,"Scheduled");
  click("ops-field0","Start");eq(state().jobs[0].status,"In progress");
  f=firstForm("ops-field5");set(f,"jobId","WO-001");set(f,"hours","2");set(f,"detail","Installation");f.submit();eq(state().jobs[0].timeEntries[0].hours,200);
- f=firstForm("ops-field2");set(f,"itemId","P-001");set(f,"jobId","WO-001");set(f,"quantity","2");set(f,"reference","Job test");f.submit();eq(ops.stock(state(),"P-001"),600);
+ f=firstForm("ops-field2");set(f,"itemId","P-001");set(f,"jobId","WO-001");set(f,"quantity","2");set(f,"reference","Job test");f.submit();eq(ops.stock(state(),"P-001"),1100);
  click("ops-field0","Complete");click("ops-field0","Confirm completion");eq(state().jobs[0].status,"Completed");
  click("ops-hub2","Create invoice draft");eq(state().invoices[0].total,102300);eq(get("summary-invoices").textContent,"1");
  const saved=stored["nordek.demo.v2"];fail=true;click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","No save");f.submit();eq(stored["nordek.demo.v2"],saved);eq(get("demo-message").textContent,"Not saved: quota");fail=false;
