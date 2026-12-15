@@ -121,3 +121,16 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 
 .record-form > .error:empty { display:none; }
 .record-form > .error { margin-top:var(--space-3); }
+
+/* Catalogue recipe and quote preview components */
+.package-line,.resource-line,.package-component { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); align-items:end; padding:var(--space-3); border:1px solid var(--color-border); border-radius:var(--radius); }
+.package-line label,.resource-line label,.package-component label { display:flex; flex-direction:column; gap:var(--space-1); margin:0; min-width:0; }
+.package-line input,.package-line select,.resource-line input,.resource-line select,.package-component input,.package-component select { width:100%; max-width:none; }
+.component-cost { font-size:.88rem; color:var(--color-muted); margin:0; overflow-wrap:anywhere; }
+.quote-line-editor > .row-actions { margin-top:var(--space-3); }
+.customer-preview { background:#fff; color:#152638; padding:clamp(16px,3vw,36px); border-radius:var(--radius); overflow-wrap:anywhere; }
+.customer-preview img { max-width:100%; height:auto; }
+.customer-preview p,.customer-preview li { color:#152638; }
+.customer-scope-block { border-bottom:1px solid #d9e1e8; padding:var(--space-3) 0; }
+.customer-preview .preview-totals { font-weight:600; margin-top:var(--space-4); }
+@media(max-width:600px){ .package-line,.resource-line,.package-component { grid-template-columns:1fr; } }

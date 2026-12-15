@@ -1,5 +1,5 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/operations.js");
+const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/catalogue.js");
 function test(){
  let count=0;function eq(a,b){if(a!==b)throw Error("Expected "+b+", got "+a);count++;}
  class Node {
@@ -21,12 +21,12 @@ function test(){
  const legacy=require("../assets/core.js"),old=JSON.stringify(legacy.initial()),stored={"nordek.demo.v1":old};let fail=false;
  const localStorage={getItem:k=>stored[k]??null,setItem:(k,v)=>{if(fail)throw Error("quota");stored[k]=v;}};
  const app=fs.readFileSync(path.join(__dirname,"..","assets/app.js"),"utf8");
- new Function("NordekOps","document","window","localStorage","Node","Option",app)(ops,document,window,localStorage,Node,Option);
- const state=()=>JSON.parse(stored["nordek.demo.v2"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
+ new Function("NordekCatalogue","document","window","localStorage","Node","Option",app)(ops,document,window,localStorage,Node,Option);
+ const state=()=>JSON.parse(stored["nordek.demo.v3"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
  const click=(root,label)=>{const b=all(get(root),x=>x.tag==="button"&&txt(x)===label)[0];if(!b)throw Error("Missing button "+label+" in "+root);b.click();};
  const firstForm=root=>all(get(root),n=>n.tag==="form")[0];
  const set=(f,k,v)=>{const e=all(f,n=>n.name===k)[0];if(!e)throw Error("Missing field "+k);e.value=v;};
- eq(get("summary-customers").textContent,"1");eq(stored["nordek.demo.v2"],undefined);eq(stored["nordek.demo.v1"],old);
+ eq(get("summary-customers").textContent,"1");eq(stored["nordek.demo.v3"],undefined);eq(stored["nordek.demo.v1"],old);
  click("ops-hub0","New customer");let f=firstForm("ops-hub0");set(f,"name","Fictional customer");set(f,"email","test@example.invalid");set(f,"contact","Test Contact");f.submit();
  eq(state().customers.length,2);eq(state().customers[1].contact,"Test Contact");eq(get("summary-customers").textContent,"2");eq(stored["nordek.demo.v1"],old);
  click("ops-hub4","Edit");f=firstForm("ops-hub4");set(f,"cost","100");set(f,"sale","150");f.submit();
@@ -62,8 +62,8 @@ function test(){
  const rlines=all(f,n=>n.className==="quote-line");li=lineInputs(rlines[0]);li[2].value="Material";li[3].value="1";li[4].value="100";li=lineInputs(rlines[1]);li[3].value="1";li[4].value="120";f.submit();eq(state().quotes.length,2);
  click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();click("ops-hub1","Revise");f=firstForm("ops-hub1");set(f,"reference","Scope revised");f.submit();eq(state().quotes[1].status,"Superseded");eq(state().quotes[2].status,"Draft");eq(state().quotes[2].revisesQuoteId,"Q-002");eq(state().jobs.length,1);
  const pictures=Object.values(ids).flatMap(n=>all(n,x=>x.tag==="img"));const catalog=JSON.parse(fs.readFileSync(path.join(__dirname,"..","assets/manifest.json"),"utf8"));const paths=new Set(Object.values(catalog.icons.actions).map(i=>i.path));eq(pictures.length>0,true);eq(pictures.every(p=>paths.has(p.src)),true);
- const saved=stored["nordek.demo.v2"];fail=true;click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","No save");f.submit();eq(stored["nordek.demo.v2"],saved);eq(get("demo-message").textContent,"Not saved: quota");fail=false;
- events.storage({key:"nordek.demo.v2"});eq(get("summary-invoices").textContent,"1");stored["nordek.demo.v2"]="invalid";events.storage({key:"nordek.demo.v2"});eq(get("summary-invoices").textContent,"—");eq(stored["nordek.demo.v1"],old);eq(stored["nordek.demo.v2"],"invalid");
+ const saved=stored["nordek.demo.v3"];fail=true;click("ops-hub0","New customer");f=firstForm("ops-hub0");set(f,"name","No save");f.submit();eq(stored["nordek.demo.v3"],saved);eq(get("demo-message").textContent,"Not saved: quota");fail=false;
+ events.storage({key:"nordek.demo.v3"});eq(get("summary-invoices").textContent,"1");stored["nordek.demo.v3"]="invalid";events.storage({key:"nordek.demo.v3"});eq(get("summary-invoices").textContent,"—");eq(stored["nordek.demo.v1"],old);eq(stored["nordek.demo.v3"],"invalid");
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 HOST = "127.0.0.1"
 STATIC = {"/", "/index.html", "/assets/index.html", "/assets/manifest.json",
           "/assets/styles.css", "/assets/core.js", "/assets/app.js",
-          "/assets/navigation.js", "/assets/simulation.js", "/assets/operations.js"}
+          "/assets/navigation.js", "/assets/simulation.js", "/assets/operations.js", "/assets/catalogue.js"}
 SVG_PATH = re.compile(r"assets/(?:branding|icons/(?:portals|hub|field|executive|control-studio|actions|plc-symbols))/[a-z0-9-]+\.svg")
 
 def allowed_paths(root):
@@ -60,7 +60,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     try:
-        port = int(os.environ.get("NORDEK_PORT", "8767"))
+        port = int(os.environ.get("NORDEK_PORT", "8768"))
         if not 1 <= port <= 65535:
             raise ValueError("NORDEK_PORT must be between 1 and 65535")
         allowed = allowed_paths(ROOT)
@@ -70,7 +70,7 @@ def main():
         return 1
     url = f"http://{HOST}:{port}/"
     with server:
-        print(f"NORDEK HUB v0.6 candidate: {url}")
+        print(f"NORDEK HUB v0.7 candidate: {url}")
         print(f"Application root: {ROOT}")
         print(f"Process ID: {os.getpid()}")
         print("Keep this window open. Press Ctrl+C to stop.")
