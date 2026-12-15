@@ -139,6 +139,38 @@ function catalogueFactory(base){
   const progress=(j.taskProgress??[]).filter(t=>t.id!==taskId);
   return replace(s,"jobs",jid,{...j,taskProgress:[...progress,{id:taskId,done,at}]});
  }
+
+ function workDate(v){
+  req(typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v),"Enter a valid work date.");
+  const d=new Date(v+"T00:00:00Z");req(Number.isFinite(+d)&&d.toISOString().slice(0,10)===v,"Enter a valid work date.");return v;
+ }
+ function time(s,jid,on,hours,detail,resourceId="",override=""){
+  const r=resourceId?source(s,resourceId):null;req(!r||r.type==="Labour","Select a labour resource.");
+  const costRate=override===""||override==null?r?.cost??null:base.amount(override);
+  const next=base.time(s,jid,on,hours,detail),j=find(next.jobs,jid),entries=j.timeEntries.slice();
+  entries[entries.length-1]={...entries.at(-1),costRate,costResource:r};
+  return replace(next,"jobs",jid,{...j,timeEntries:entries});
+ }
+ function recordJobResource(s,jid,v){
+  const j=find(s.jobs,jid);req(j.status==="In progress","Start the work order before recording other resources.");
+  const r=source(s,v.resourceId);req(!["Labour","Stock item"].includes(r.type),"Use the labour or stock movement workflow instead.");
+  const rows=j.resourceUsage??[],unitCost=v.override===""||v.override==null?r.cost:base.amount(v.override);
+  return replace(s,"jobs",jid,{...j,resourceUsage:[...rows,{id:id("JR",rows),on:workDate(v.on),resourceSnapshot:r,quantity:qty(v.quantity),unitCost,detail:str(v.detail,300,true)}]});
+ }
+ function jobCosting(s,jid){
+  const j=find(s.jobs,jid),q=find(s.quotes,j.quoteId),plan=quotePlan(q);
+  const entries=[
+   ...s.movements.filter(m=>m.jobId===jid&&m.kind==="Job usage").map(m=>({category:"Stock",cost:m.unitCost==null?null:Math.round(-m.delta*m.unitCost/100)})),
+   ...j.timeEntries.map(t=>({category:"Labour",cost:t.costRate==null?null:Math.round(t.hours*t.costRate/100)})),
+   ...(j.resourceUsage??[]).map(r=>({category:"Other resources",cost:r.unitCost===null?null:Math.round(r.quantity*r.unitCost/100)}))
+  ];
+  const categories=["Stock","Labour","Other resources"].map(category=>{
+   const rows=entries.filter(x=>x.category===category);
+   return {category,entries:rows.length,unknown:rows.filter(x=>x.cost===null).length,knownCost:rows.reduce((n,x)=>n+(x.cost??0),0)};
+  });
+  const knownCost=categories.reduce((n,x)=>n+x.knownCost,0),unknown=categories.reduce((n,x)=>n+x.unknown,0),recordedCost=unknown?null:knownCost;
+  return {categories,knownCost,unknown,recordedCost,estimatedCost:plan.estimatedCost,variance:plan.estimatedCost===null||recordedCost===null?null:plan.estimatedCost-recordedCost};
+ }
  function seed(s){
   const samples=[
    ["LAWN-LAB","Grounds labour","Labour","hour","45",""],
@@ -193,11 +225,23 @@ function catalogueFactory(base){
   }
   for(const j of s.jobs){
    const tasks=quotePlan(find(s.quotes,j.quoteId)).tasks,seen=new Set();
+   for(const t of j.timeEntries){
+    if(t.costRate!==undefined)req(t.costRate===null||validNum(t.costRate),"Invalid actual labour rate.");
+    if(t.costResource){validateSource(t.costResource);req(t.costResource.type==="Labour"&&!t.costResource.sourceId.startsWith("P-"),"Invalid labour resource.");source(s,t.costResource.sourceId,false);}
+   }
+   if(j.resourceUsage!==undefined){
+    req(Array.isArray(j.resourceUsage),"Invalid job resource usage.");
+    for(const [i,r] of j.resourceUsage.entries()){
+     req(["In progress","Completed"].includes(j.status)&&r.id===id("JR",{length:i}),"Invalid job resource record.");
+     workDate(r.on);validateSource(r.resourceSnapshot);req(!["Labour","Stock item"].includes(r.resourceSnapshot.type)&&!r.resourceSnapshot.sourceId.startsWith("P-"),"Invalid job resource category.");source(s,r.resourceSnapshot.sourceId,false);
+     req(validNum(r.quantity,1000000)&&r.quantity>0&&(r.unitCost===null||validNum(r.unitCost)),"Invalid actual resource quantity or cost.");str(r.detail,300,true);
+    }
+   }
    if(j.taskProgress!==undefined){req(Array.isArray(j.taskProgress),"Invalid task progress.");for(const t of j.taskProgress){req(!seen.has(t.id)&&tasks.some(x=>x.id===t.id)&&typeof t.done==="boolean"&&typeof t.at==="string"&&Number.isFinite(Date.parse(t.at))&&new Date(t.at).toISOString()===t.at&&["In progress","Completed"].includes(j.status),"Invalid task progress.");seen.add(t.id);}}
   }
   return s;
  }
- return {...base,initial,migrate,upgrade,validate,saveResource,savePackage,latest,source,previewPackage,saveQuote,revise,approve,quotePlan,customerView,setTask,types,modes,presentations};
+ return {...base,initial,migrate,upgrade,validate,saveResource,savePackage,latest,source,previewPackage,saveQuote,revise,approve,quotePlan,customerView,setTask,time,recordJobResource,jobCosting,types,modes,presentations};
 }
 const NordekCatalogue=catalogueFactory(typeof module!=="undefined"&&module.exports?require("./operations.js"):NordekOps);
 if(typeof module!=="undefined")module.exports=NordekCatalogue;

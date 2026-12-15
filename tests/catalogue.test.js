@@ -17,6 +17,12 @@ function tests(api,base){
  reject(()=>api.setTask(s,"WO-001","1.1",true,at));
  s=api.schedule(s,"WO-001",{scheduledDate:day,technician:"Demo"});s=api.advance(s,"WO-001",at);s=api.setTask(s,"WO-001","1.1",true,at);eq(s.jobs[0].taskProgress[0].done,true);
  reject(()=>api.setTask(s,"WO-001","2.1",true,at));s=api.setTask(s,"WO-001","1.1",false,at);eq(s.jobs[0].taskProgress[0].done,false);
+ s=api.time(s,"WO-001",day,"2.5","Mowing and edging","R-001","45");eq(s.jobs[0].timeEntries[0].costRate,4500);
+ reject(()=>api.recordJobResource(s,"WO-001",{on:day,resourceId:"R-001",quantity:"1",detail:"Wrong type"}));
+ for(const [resourceId,quantity] of [["R-002","2"],["R-003","1"],["R-004","1"],["R-005","1"]])s=api.recordJobResource(s,"WO-001",{on:day,resourceId,quantity,detail:"Fictional actual usage"});
+ eq(api.jobCosting(s,"WO-001").recordedCost,21450);eq(api.jobCosting(s,"WO-001").variance,0);
+ s=api.time(s,"WO-001",day,"1","Uncosted labour");eq(api.jobCosting(s,"WO-001").recordedCost,null);eq(api.jobCosting(s,"WO-001").knownCost,21450);eq(api.jobCosting(s,"WO-001").unknown,1);
+ reject(()=>api.recordJobResource(s,"WO-001",{on:"2026-02-30",resourceId:"R-002",quantity:"1",detail:"Invalid date"}));
  const d={code:"BOM-TEST",name:"Control panel",kind:"BOM",unit:"each",baseMeasure:"1",mode:"Fixed",rate:"1000",scope:["Assemble panel"],components:[{sourceId:"P-001",quantity:"2",basis:"Proportional"},{sourceId:"R-001",quantity:"1",basis:"Fixed"}]};
  s=api.savePackage(s,d);eq(api.previewPackage(s,"PKG-002","1").estimatedCost,null);
  reject(()=>api.previewPackage(api.savePackage(s,{...d,mode:"Markup",rate:"20"},"PKG-002"),"PKG-003","1"));
