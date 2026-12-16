@@ -1,8 +1,21 @@
 "use strict";
 (() => {
- const key="nordek.uat.feedback.v1",version="0.10.3",get=id=>document.getElementById(id);
+ const key="nordek.uat.feedback.v1",version="0.10.4",get=id=>document.getElementById(id);
  const dialog=get("uat-dialog"),form=get("uat-form"),input=get("uat-feedback"),status=get("uat-status");
  let page=null,toastTimer,last=null,trail=[];
+ const emailKey="nordek.uat.feedback.recipient";
+ function mail(records){
+  const to=(localStorage.getItem(emailKey)||"").trim();
+  if(to&&!/^[^\s@?,&#]+@[^\s@?,&#]+\.[^\s@?,&#]+$/.test(to))throw Error("Invalid saved email address.");
+  const subject="NORDEK UAT feedback | "+(records.length===1?records[0].route:"saved reports");
+  const uri="mailto:"+encodeURIComponent(to).replace(/%40/g,"@")+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(report(records));
+  if(uri.length>18000){toast("Reports saved. Email draft too large; download reports instead.");return;}
+  location.href=uri;
+ }
+ try{get("uat-email").value=localStorage.getItem(emailKey)||"";}catch{}
+ get("uat-email-save").addEventListener("click",()=>{const el=get("uat-email");if(!el.checkValidity()){el.reportValidity();return;}try{localStorage.setItem(emailKey,el.value.trim());status.textContent="Recipient saved on this device.";}catch(e){status.textContent="Not saved: "+e.message;}});
+ get("uat-mail-all").addEventListener("click",()=>{try{const rows=read();if(!rows.length){status.textContent="No feedback saved yet.";return;}mail(rows);}catch(e){status.textContent="Email draft unavailable: "+e.message;}});
+
  const safe=(s,n=120)=>String(s??"").replace(/\s+/g," ").slice(0,n);
  // Capture interface structure only: no typed values, text content, screenshots, identity or location.
  function path(el){const out=[];for(let p=el;p&&p!==document.body&&out.length<9;p=p.parentElement){let name=p.tagName.toLowerCase();if(p.id){out.unshift(name+"#"+p.id);break;}if(p.name&&/^[\w-]+$/.test(p.name))name+="[name="+p.name+"]";const siblings=p.parentElement?Array.from(p.parentElement.children).filter(x=>x.tagName===p.tagName):[];if(siblings.length>1)name+=":nth-of-type("+(siblings.indexOf(p)+1)+")";out.unshift(name);}return out.join(" > ");}
@@ -17,7 +30,7 @@
  function open(){if(dialog.open)return;page={route:location.hash||"#home",page:document.title,context:context()};get("uat-page").textContent="Page: "+page.page;const target=page.context.target;get("uat-target").textContent=target?"Last interaction: "+[target.form,target.action||target.field||target.tag].filter(Boolean).join(" / "):"No recent control selected; page context recorded.";get("uat-context").textContent=JSON.stringify(page.context,null,2);status.textContent="";try{refresh();}catch(e){status.textContent="Cannot read feedback: "+e.message;}dialog.showModal();input.focus();}
  function toast(message){const t=get("uat-toast");t.textContent=message;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true;},2500);}
  get("uat-open").addEventListener("click",open);get("uat-float").addEventListener("click",open);get("uat-close").addEventListener("click",()=>dialog.close());
- form.addEventListener("submit",e=>{e.preventDefault();const value=input.value.trim();if(!value){status.textContent="Enter a short description.";return;}try{const records=read();records.push({id:crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2),at:new Date().toISOString(),version,...page,text:value});localStorage.setItem(key,JSON.stringify(records));input.value="";refresh();dialog.close();toast("Feedback saved on this device · "+records.length+" reports");}catch(err){status.textContent="Not saved: "+err.message;}});
+ form.addEventListener("submit",e=>{e.preventDefault();const value=input.value.trim();if(!value){status.textContent="Enter a short description.";return;}try{const records=read();records.push({id:crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2),at:new Date().toISOString(),version,...page,text:value});localStorage.setItem(key,JSON.stringify(records));input.value="";refresh();dialog.close();toast("Feedback saved. Send the email draft in your mail app.");try{mail([records.at(-1)]);}catch(e){toast("Feedback saved; email draft unavailable. Open saved reports to retry.");}}catch(err){status.textContent="Not saved: "+err.message;}});
  function report(records){return "NORDEK UAT feedback\n\n"+records.map(r=>r.at+" | "+r.version+" | "+r.page+" ("+r.route+")\n"+r.text+(r.context?"\nTechnical context: "+JSON.stringify(r.context,null,2):"\nTechnical context unavailable (older report)")).join("\n\n");}
  get("uat-export").addEventListener("click",()=>{try{const records=read();if(!records.length){status.textContent="No feedback saved yet.";return;}const url=URL.createObjectURL(new Blob([report(records)],{type:"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="NORDEK-feedback-"+new Date().toISOString().slice(0,10)+".txt";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent="Report downloaded. Saved entries retained.";}catch(e){status.textContent="Export failed: "+e.message;}});
  get("uat-copy").addEventListener("click",async()=>{try{const records=read();if(!records.length){status.textContent="No feedback saved yet.";return;}await navigator.clipboard.writeText(report(records));status.textContent="All feedback copied.";}catch(e){status.textContent="Copy unavailable. Use Download all reports.";}});window.addEventListener("storage",e=>{if(e.key===key)try{refresh();}catch{}});try{refresh();}catch{}
