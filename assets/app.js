@@ -1,6 +1,6 @@
 "use strict";
 (() => {
- const api=NordekField, key="nordek.demo.v3", priorKey="nordek.demo.v2", oldKey="nordek.demo.v1";
+ const api=NordekField, key="nordek.uat.v010.1", priorKey="nordek.uat.unused.v2", oldKey="nordek.uat.unused.v1";
  const get=id=>document.getElementById(id), money=v=>v==null?"Not set":new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(v/100);
  const units=v=>String(v/100), fieldMoney=v=>v==null?"":(v/100).toFixed(2);
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
@@ -14,7 +14,25 @@
  function link(label,route,asset="forward"){const a=node("a",null,"button-link");a.href="#"+route;return append(a,icon(asset),node("span",label));}
  function panel(title,...items){const p=node("div",null,"panel");if(title)p.append(node("h2",title));return append(p,...items);}
  function msg(text,error=false){get("demo-message").textContent=text;get("demo-message").classList.toggle("error",error);}
- function read(){const raw=localStorage.getItem(key);if(raw!==null)return api.validate(JSON.parse(raw));const prior=localStorage.getItem(priorKey);if(prior!==null)return api.upgrade(JSON.parse(prior));const old=localStorage.getItem(oldKey);return old===null?api.initial():api.migrate(JSON.parse(old));}
+function testSeed(api,on,at){
+ let s=api.training(api.example(api.initial(),on,at),at);
+ const customers=[["Demo - Banksia Medical Centre","Demo reception"],["Demo - Wattle Engineering","Demo maintenance manager"],["Demo - Bluegum Property Services","Demo facilities coordinator"]];
+ for(const [name,contact] of customers)s=api.saveCustomer(s,{name,contact,email:"contact@example.invalid",siteAddress:"Fictional Adelaide service site",notes:"Training only"});
+ const ids=s.customers.slice(-3).map(c=>c.id);
+ const products=[["TEST-FILTER","Replacement filter","each","22","45","6","24"],["TEST-CONNECT","Connector kit","each","8","18","10","40"],["TEST-CABLE","Service cable","metre","4","10","15","80"],["TEST-FUSE","Replacement fuse","each","2","6","10","50"],["TEST-SEAL","Seal kit","each","12","28","5","20"]];
+ for(const [sku,name,unit,cost,sale,reorder,qty] of products){s=api.saveItem(s,{sku,name,unit,cost,sale,reorder,location:"DEMO STORE"});s=api.movement(s,s.items.at(-1).id,"Receipt",qty,"Fictional opening stock",at);}
+ s=api.saveResource(s,{code:"TEST-CAL",name:"Equipment inspection service",type:"Service",unit:"each",cost:"45",sale:"95"});
+ const service=s.resources.at(-1).id, labour=s.fieldTraining.resourceId, filter=s.items.find(i=>i.sku==="TEST-FILTER").id;
+ s=api.savePackage(s,{code:"TEST-FILTER-SVC",name:"Filter replacement service",kind:"Service package",unit:"each",baseMeasure:"1",mode:"Measured",rate:"105",scope:["Replace filter and document service (simulation only)"],components:[{sourceId:filter,quantity:"1",basis:"Proportional"},{sourceId:labour,quantity:"0.5",basis:"Proportional"}]});
+ const packageId=s.packages.at(-1).id;
+ s=api.saveQuote(s,{customerId:ids[0],description:"Filter replacement and service",issued:on,lines:[{packageId,measurement:"2"}]});
+ s=api.saveQuote(s,{customerId:ids[1],description:"Equipment inspection",issued:on,lines:[{resourceId:service,description:"Equipment inspection service",quantity:"2",unitPrice:"95"}]});
+ let q=s.quotes.at(-1).id;s=api.send(s,q,on);s=api.approve(s,q,on,"Fictional test approval");
+ s=api.reserve(s,s.jobs.at(-1).id,{scheduledDate:on,technicianId:s.fieldTraining.employeeId,startTime:"13:00",endTime:"14:00",instructions:"Simulation only."});
+ s=api.saveQuote(s,{customerId:ids[2],description:"Workshop maintenance quotation",issued:on,lines:[{packageId:s.fieldTraining.packageId,measurement:"1"}]});q=s.quotes.at(-1).id;s=api.send(s,q,on);
+ return api.validate(s);
+}
+ function read(){const raw=localStorage.getItem(key);if(raw!==null)return api.validate(JSON.parse(raw));const prior=localStorage.getItem(priorKey);if(prior!==null)return api.upgrade(JSON.parse(prior));const old=localStorage.getItem(oldKey);if(old!==null)return api.migrate(JSON.parse(old));const demo=testSeed(api,today(),now());localStorage.setItem(key,JSON.stringify(demo));return demo;}
  function write(fn,success){
   let next;
   try{next=api.validate(fn(read()));localStorage.setItem(key,JSON.stringify(next));}
@@ -844,4 +862,5 @@ function shiftSummaries(){
  }
  window.addEventListener("storage",e=>{if(e.key===key||e.key===priorKey||e.key===oldKey||e.key===null)sync();});
  sync();
+ const feedback=get("uat-copy");if(feedback)feedback.addEventListener("click",async()=>{const report="NORDEK user test v0.10\nPage: "+(location.hash||"#home")+"\nModule: "+get("uat-module").value+"\nFeedback: "+get("uat-feedback").value;try{await navigator.clipboard.writeText(report);get("uat-status").textContent="Copied. Paste into a message to Christo.";}catch(e){get("uat-feedback").value=report;get("uat-status").textContent="Clipboard unavailable; select and copy the text manually.";}}); 
 })();
