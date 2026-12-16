@@ -12,7 +12,7 @@ function fieldFactory(base){
  const activeShift=(s,e)=>s.shifts.find(x=>x.employeeId===e&&!x.out);
  function shiftOpen(s,e,at){stamp(at);req(find(s.employees,e).status==="Active","Select an active employee.");req(!activeShift(s,e),"Already clocked in.");req(s.shifts.filter(x=>x.employeeId===e).every(x=>x.out<=at),"Clock-in precedes previous shift.");return add(s,"shifts",{id:id("SH",s.shifts),employeeId:e,in:at,out:null,breaks:[],summary:null});}
  function shiftEvent(s,sid,kind,at){stamp(at);const sh=find(s.shifts,sid);req(!sh.out,"Shift already closed.");const last=sh.breaks.at(-1);req(at>=(last?.end||last?.start||sh.in),"Time cannot go backwards.");
-  if(kind==="Break") {req(!last||last.end,"Already on break.");return replace(s,"shifts",sid,{...sh,breaks:[...sh.breaks,{start:at,end:null}]});}
+  if(kind==="Break") {req(!last||last.end,"Already on break.");s=pauseEmployee(s,sh.employeeId,at);return replace(s,"shifts",sid,{...sh,breaks:[...sh.breaks,{start:at,end:null}]});}
   req(kind==="Resume"&&last&&!last.end,"No open break.");return replace(s,"shifts",sid,{...sh,breaks:[...sh.breaks.slice(0,-1),{...last,end:at}]});}
  function requireShift(s,v){const sh=activeShift(s,v.employeeId);req(sh&&(!sh.breaks.length||sh.breaks.at(-1).end),"Clock in and finish any break first.");return sh;}
  function openVisit(s,v,at){stamp(at);const sh=activeShift(s,v.employeeId);req(sh&&at>=sh.in,"Clock in first.");req(!sh.breaks.length||sh.breaks.at(-1).end,"Finish the break first.");
@@ -27,8 +27,8 @@ function fieldFactory(base){
   req(job(s,parent)?.status==="In progress"&&!parent.completion&&!parent.deferred,"Start the original job before raising a variation.");
   req(!parent.variationOf,"Raise additional variations from the original visit.");
   req(!pendingVariation(s,vid),"Finish or defer the existing variation first.");
-  const note=text(reason,300);
-  const n=replace(s,"visits",vid,{...parent,assessment:[...parent.assessment,{at,result:"Hold",reviewer:"Demo workflow",notes:"Additional work discovered: "+note,stage:"Pre-start / changed conditions"}]});
+  const note=text(reason,300);s=pauseTimer(s,vid,at);
+  const n=replace(s,"visits",vid,{...find(s.visits,vid),assessment:[...parent.assessment,{at,result:"Hold",reviewer:"Demo workflow",notes:"Additional work discovered: "+note,stage:"Pre-start / changed conditions"}]});
   const next=openVisit(n,{employeeId:parent.employeeId,customerId:parent.customerId,site:parent.site},at),child=next.visits.at(-1);
   return replace(next,"visits",child.id,{...child,variationOf:vid,variationReason:note});
  }
@@ -41,7 +41,8 @@ function fieldFactory(base){
  function assess(s,vid,v,at){stamp(at);const x=find(s.visits,vid);requireShift(s,x);req(!x.completion&&!x.deferred,"Visit closed.");req(!pendingVariation(s,vid),"Resolve the additional work quotation before reviewing the original job.");req(["Reviewed","Hold"].includes(v.result),"Select review outcome.");req(!v.result||v.result!=="Reviewed"||v.confirm==="yes","Confirm the applicable requirements were reviewed with the responsible person.");
   const sh=requireShift(s,x);req(at>=sh.in&&at>=x.opened&&(!latest(x)||at>=latest(x).at),"Review time cannot go backwards.");
   const a={at,stage:x.jobId?"Pre-start / changed conditions":"Quotation assessment",result:v.result,notes:text(v.notes,1000),reviewer:text(v.reviewer,120)};
-  return replace(s,"visits",vid,{...x,assessment:[...x.assessment,a]});}
+  if(v.result==="Hold")s=pauseTimer(s,vid,at);
+  return replace(s,"visits",vid,{...find(s.visits,vid),assessment:[...x.assessment,a]});}
  function reviewCurrent(s,v){const a=latest(v);return a?.result==="Reviewed"&&a.at>=(activeShift(s,v.employeeId)?.in||v.opened)&&(!v.jobId||a.stage==="Pre-start / changed conditions");}
  function reviewed(s,v){requireShift(s,v);req(!pendingVariation(s,v.id),"Complete or defer the linked variation before continuing the original job.");req(reviewCurrent(s,v),"Safety review pending, on hold or from an earlier shift. Review current conditions with the responsible person before continuing.");}
  function photo(s,vid,v,at){stamp(at);const x=find(s.visits,vid),sh=requireShift(s,x);req(at>=sh.in&&at>=x.opened,"Invalid evidence time.");req(!x.completion&&!x.deferred,"Visit closed.");req(["Before","Progress","After"].includes(v.stage),"Invalid photo stage.");req(v.stage==="Before"||job(s,x)?.status==="In progress","Start work before recording progress/after evidence.");
@@ -85,10 +86,32 @@ function fieldFactory(base){
    req(pendingVariation(s,parent.id)?.id===x.id,"Variation is not active.");
    n=base.schedule(n,j.id,{scheduledDate:v.on,technicianId:x.employeeId,instructions:"Additional work at "+pj.id+"; shares original site attendance."});
   }else if(j.status==="Awaiting scheduling"||j.status==="Scheduled"&&j.technicianId===x.employeeId&&(j.scheduledDate!==v.on||!j.booking))n=base.reserve(n,j.id,{scheduledDate:v.on,technicianId:x.employeeId,startTime:v.start,endTime:v.end,instructions:"Guided visit"});
-  j=job(n,x);req(j.technicianId===x.employeeId&&j.scheduledDate===v.on,"Confirm the assigned technician and today's booking.");return base.advance(n,j.id,at);}
+  j=job(n,x);req(j.technicianId===x.employeeId&&j.scheduledDate===v.on,"Confirm the assigned technician and today's booking.");n=base.advance(n,j.id,at);return resumeTimer(n,vid,v.on,at);}
  function use(s,vid,itemId,qty,at){stamp(at);const x=find(s.visits,vid),sh=requireShift(s,x);reviewed(s,x);req(at>=sh.in&&at>=job(s,x)?.startedAt,"Invalid usage time.");req(job(s,x)?.status==="In progress","Start work first.");const r=find(x.allocation.map(r=>({...r,id:r.itemId})),itemId),n=base.amount(qty);req(n>0&&n<=r.quantity-r.used,"Usage exceeds remaining allocation.");
   let next=base.movement(s,itemId,"Job usage",qty,x.id,at,x.jobId);const m=next.movements.at(-1);next=replace(next,"movements",m.id,{...m,shiftId:sh.id,visitId:vid});
   return replace(next,"visits",vid,{...x,allocation:x.allocation.map(r=>r.itemId===itemId?{...r,used:r.used+n}:r)});}
+ function pauseTimer(s,vid,at){
+  stamp(at);const v=find(s.visits,vid),timer=v.timer;if(!timer?.running)return s;
+  const r=timer.running;req(at>=r.start,"Timer stop precedes start.");
+  return replace(s,"visits",vid,{...v,timer:{running:null,segments:[...timer.segments,{...r,end:at,recorded:false}]}});
+ }
+ function resumeTimer(s,vid,on,at){
+  stamp(at);const v=find(s.visits,vid),sh=requireShift(s,v);reviewed(s,v);req(job(s,v)?.status==="In progress"&&!v.completion&&!v.deferred,"Job not active.");
+  req(/^\d{4}-\d{2}-\d{2}$/.test(on)&&Number.isFinite(Date.parse(on))&&new Date(on).toISOString().slice(0,10)===on,"Invalid labour date.");
+  req(at>=sh.in&&at>=job(s,v).startedAt,"Invalid timer start.");
+  req(!s.visits.some(x=>x.employeeId===v.employeeId&&x.timer?.running),"Stop the other timer first.");
+  const segments=v.timer?.segments||[];req(!segments.length||at>=segments.at(-1).end,"Timer time cannot go backwards.");
+  return replace(s,"visits",vid,{...v,timer:{segments,running:{start:at,on,shiftId:sh.id}}});
+ }
+ function pauseEmployee(s,eid,at){for(const v of s.visits.filter(v=>v.employeeId===eid&&v.timer?.running))s=pauseTimer(s,v.id,at);return s;}
+ function confirmTimer(s,vid,at){
+  const x=find(s.visits,vid);reviewed(s,x);req(job(s,x)?.status==="In progress","Job not active.");
+  let n=pauseTimer(s,vid,at),v=find(n.visits,vid),segments=v.timer?.segments||[],pending=segments.filter(r=>!r.recorded),days=new Map();
+  for(const r of pending)days.set(r.on,(days.get(r.on)||0)+Date.parse(r.end)-Date.parse(r.start));
+  let count=0;for(const [on,ms] of days){const h=Math.round(ms/3600000*100);if(h>0){n=base.time(n,v.jobId,on,String(h/100),"Recorded job timer",employeeRate(n,v.employeeId));count++;}}
+  req(count>0,"No measurable timer time yet. Confirm actual labour manually if needed.");
+  return replace(n,"visits",vid,{...v,timer:{running:null,segments:segments.map(r=>({...r,recorded:true}))}});
+ }
  function employeeRate(s,eid){const e=find(s.employees,eid);return e.labourResourceId||"";}
  function saveEmployee(s,v,eid=""){
   const r=v.labourResourceId||"";if(r){const x=find(s.resources,r);req(x.active&&x.type==="Labour"&&x.unit.toLowerCase()==="hour","Choose an active hourly labour resource.");}
@@ -99,19 +122,22 @@ function fieldFactory(base){
   const v=find(s.visits,vid),j=job(s,v),sh=activeShift(s,v.employeeId);
   const estimated=base.suggestedMinutes(find(s.quotes,v.quoteId));
   const reserved=j.booking?(Number(j.booking.end.slice(0,2))*60+Number(j.booking.end.slice(3)))-(Number(j.booking.start.slice(0,2))*60+Number(j.booking.start.slice(3))):null;
-  const start=j.startedAt&&sh?Math.max(Date.parse(j.startedAt),Date.parse(sh.in)):null,end=Date.parse(at);
-  const breaks=start===null?0:sh.breaks.reduce((n,b)=>n+Math.max(0,Math.min(end,Date.parse(b.end||at))-Math.max(start,Date.parse(b.start))),0);
-  const elapsed=start===null?0:Math.max(0,end-start-breaks);
+  const elapsed=(v.timer?.segments||[]).filter(r=>!r.recorded).reduce((n,r)=>n+Date.parse(r.end)-Date.parse(r.start),0)+(v.timer?.running?Math.max(0,Date.parse(at)-Date.parse(v.timer.running.start)):0);
   const recorded=j.timeEntries.reduce((n,t)=>n+t.hours,0);
-  return {estimated,reserved,recorded,elapsedMinutes:Math.floor(elapsed/60000),resourceId:employeeRate(s,v.employeeId)};
+  return {estimated,reserved,recorded,elapsedMinutes:Math.floor(elapsed/60000),pendingHours:Math.round(elapsed/3600000*100)/100,running:Boolean(v.timer?.running),pending:Boolean(v.timer?.running||(v.timer?.segments||[]).some(r=>!r.recorded)),resourceId:employeeRate(s,v.employeeId)};
  }
  function logActual(s,vid,v,at){
   stamp(at);const x=find(s.visits,vid);reviewed(s,x);req(job(s,x)?.status==="In progress","Start work first.");
   req(v.confirm==="yes","Confirm actual time; estimated and reserved time are not actual hours.");
-  return base.time(s,x.jobId,v.on,v.hours,text(v.detail||"Work performed: "+find(s.quotes,x.quoteId).description,300),employeeRate(s,x.employeeId));
+  let n=pauseTimer(s,vid,at),visit=find(n.visits,vid);
+  const pending=(visit.timer?.segments||[]).filter(r=>!r.recorded);
+  req(pending.every(r=>r.on===v.on),"Confirm timed intervals on their recorded dates before manual corrections.");
+  n=base.time(n,x.jobId,v.on,v.hours,text(v.detail||"Work performed: "+find(s.quotes,x.quoteId).description,300),employeeRate(n,x.employeeId));
+  if(visit.timer)n=replace(n,"visits",vid,{...visit,timer:{running:null,segments:visit.timer.segments.map(r=>({...r,recorded:true}))}});
+  return n;
  }
  function finish(s,vid,v,at){stamp(at);const x=find(s.visits,vid),sh=requireShift(s,x);reviewed(s,x);req(at>=sh.in&&at>=job(s,x)?.startedAt,"Invalid completion time.");req(!x.completion&&job(s,x)?.status==="In progress","Job is not active.");req(v.confirm==="yes"&&v.reconcile==="yes","Record customer acknowledgement and confirm actual stock usage / unused allocation.");
-  req(base.photosFor(s,x.quoteId).some(p=>p.stage==="After"),"Record after evidence first (test photo or reference).");req(job(s,x).timeEntries.length>0,"Record actual labour before completion.");
+  req(base.photosFor(s,x.quoteId).some(p=>p.stage==="After"),"Record after evidence first (test photo or reference).");req(job(s,x).timeEntries.length>0,"Record actual labour before completion.");req(!x.timer?.running&&!(x.timer?.segments||[]).some(r=>!r.recorded),"Confirm outstanding timer time before completion.");req(!(x.timer?.segments||[]).some(r=>r.end>at),"Completion precedes recorded work time.");
   const name=text(v.name,120),summary=text(v.summary,1000);
   let n=base.complete(s,x.jobId,v.on,summary);n=base.signOff(n,x.jobId,v.on,name,"Demo typed completion acknowledgement","");n=base.prepareMyob(n,x.jobId,at);
   return replace(n,"visits",vid,{...x,completion:{at,name,summary,signature:signature(v.signature),mode:v.signature?"Demo drawn acknowledgement":"Demo typed acknowledgement"}});}
@@ -120,6 +146,7 @@ function fieldFactory(base){
  function closeShift(s,sid,at){stamp(at);const sh=find(s.shifts,sid);req(!sh.out&&at>=sh.in&&(!sh.breaks.length||sh.breaks.at(-1).end&&at>=sh.breaks.at(-1).end),"Close break before clocking out.");// Never force a technician to finish unsafe or unfinished work to close attendance.
   req(s.movements.filter(m=>m.shiftId===sid).every(m=>m.at>=sh.in&&m.at<=at),"Clock-out precedes recorded stock usage.");
   req(s.visits.filter(v=>v.employeeId===sh.employeeId&&v.completion&&v.completion.at>=sh.in).every(v=>v.completion.at<=at),"Clock-out precedes recorded completion.");
+  s=pauseEmployee(s,sh.employeeId,at);
   const movements=s.movements.filter(m=>m.shiftId===sid),items=[...new Set(movements.map(m=>m.itemId))].map(itemId=>{const i=find(s.items,itemId),available=base.stock(s,itemId)-held(s,itemId);const incoming=s.purchaseOrders.filter(p=>["Ordered","Partially received"].includes(p.status)).reduce((n,p)=>n+p.lines.filter(l=>l.itemId===itemId).reduce((a,l)=>a+l.quantity-base.received(s,p.id,itemId),0),0);const purchaseOrderIds=s.purchaseOrders.filter(p=>["Ordered","Partially received"].includes(p.status)&&p.lines.some(l=>l.itemId===itemId&&l.quantity>base.received(s,p.id,itemId))).map(p=>p.id);return {itemId,sku:i.sku,purchaseOrderIds,used:-movements.filter(m=>m.itemId===itemId).reduce((n,m)=>n+m.delta,0),available,incoming,reorder:i.reorder,suggested:Math.max(0,i.reorder-available-incoming)};});
   const visits=s.visits.filter(v=>v.employeeId===sh.employeeId&&v.completion&&v.completion.at>=sh.in&&v.completion.at<=at).map(v=>({visitId:v.id,quoteId:v.quoteId,customerPO:v.acceptance?.po||"",jobId:v.jobId,invoiceId:s.invoices.find(i=>i.jobId===v.jobId)?.id||""}));
   const openVisits=s.visits.filter(v=>v.employeeId===sh.employeeId&&!v.completion&&!v.deferred).map(v=>({visitId:v.id,quoteId:v.quoteId,jobId:v.jobId,status:phase(s,v)}));
@@ -135,6 +162,7 @@ function fieldFactory(base){
    for(const [pid,visibility] of Object.entries(v.photoVisibility||{})){req(s.photos.some(p=>p.id===pid&&p.quoteId===v.quoteId)&&["Internal only","Quotation","Completion report","Invoice"].includes(visibility),"Invalid evidence visibility.");}
    if(v.acceptance){stamp(v.acceptance.at);text(v.acceptance.name,120);signature(v.acceptance.signature);req(v.jobId&&["Demo drawn acknowledgement","Demo typed acknowledgement"].includes(v.acceptance.mode),"Invalid acceptance.");}
    if(v.completion){stamp(v.completion.at);text(v.completion.name,120);text(v.completion.summary,1000);signature(v.completion.signature);}
+   if(v.timer){req(Array.isArray(v.timer.segments),"Invalid timer segments.");let last=null;for(const r of [...v.timer.segments,...(v.timer.running?[v.timer.running]:[])]){const sh=find(s.shifts,r.shiftId);req(sh.employeeId===v.employeeId&&stamp(r.start)>=sh.in&&(!last||r.start>=last)&&/^\d{4}-\d{2}-\d{2}$/.test(r.on),"Invalid timer interval.");if(r.end){req(stamp(r.end)>=r.start&&(!sh.out||r.end<=sh.out)&&typeof r.recorded==="boolean","Invalid timer stop.");last=r.end;}else req(!sh.out&&job(s,v)?.status==="In progress"&&!v.completion,"Invalid running timer.");}}
    if(v.variationOf){const parent=find(s.visits,v.variationOf);req(parent!==v&&!parent.variationOf&&parent.jobId&&parent.customerId===v.customerId&&parent.employeeId===v.employeeId&&parent.opened<=v.opened,"Invalid variation link.");text(v.variationReason,300);if(v.variationDeclined)req(v.deferred&&!v.jobId&&find(s.quotes,v.quoteId).status==="Declined","Invalid declined variation.");}
    if(v.completion)req(job(s,v)?.status==="Completed"&&job(s,v).signOff&&s.invoices.some(i=>i.jobId===v.jobId),"Incomplete visit completion.");
   }
@@ -160,7 +188,7 @@ function fieldFactory(base){
  // Guard old module shortcuts for guided records; use the guided transition instead.
  function guardJob(fn){return (s,jid,...args)=>{req(!byJob(s,jid),"Continue this job in Guided FIELD.");return fn(s,jid,...args);};}
  function guardQuote(fn){return (s,qid,...args)=>{req(!byQuote(s,qid),"Continue this quote in Guided FIELD.");return fn(s,qid,...args);};}
- return {...base,initial:()=>defaults(base.initial()),migrate:x=>defaults(base.migrate(x)),upgrade:x=>defaults(base.upgrade(x)),validate,training,saveEmployee,labourInfo,logActual,openVariation,declineVariation,variations,pendingVariation,shiftOpen,shiftEvent,activeShift,openVisit,assess,photo,visiblePhotos,myobPayload,addPhoto:(s,v)=>{req(!byQuote(s,v.quoteId),"Add evidence through Guided FIELD.");return base.addPhoto(s,v);},visitQuote,present,accept,plan,held,release,start,use,finish,defer,resumeVisit,closeShift,phase,time:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);req(!v.deferred,"Visit deferred.");}return base.time(s,jid,...args);},recordJobResource:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);}return base.recordJobResource(s,jid,...args);},reserve:(s,jid,v)=>{const x=byJob(s,jid);req(!x||x.employeeId===v.technicianId,"Guided visit is assigned to another employee.");return base.reserve(s,jid,v);},advance:guardJob(base.advance),complete:guardJob(base.complete),invoice:guardJob(base.invoice),prepareMyob:(s,jid,at)=>{req(!byJob(s,jid)||byJob(s,jid).completion,"Complete the guided visit first.");return base.prepareMyob(s,jid,at);},send:guardQuote(base.send),approve:guardQuote(base.approve),revise:guardQuote(base.revise),decline:guardQuote(base.decline),saveQuote:(s,v,e="")=>{req(!e||!byQuote(s,e),"Edit this quote in Guided FIELD.");return base.saveQuote(s,v,e);},movement:(s,i,k,q,r,a,j=null)=>{req(!j||!byJob(s,j),"Record stock usage in Guided FIELD.");if(["Issue","Adjustment out","Job usage"].includes(k))req(base.stock(s,i)-held(s,i)>=base.amount(q),"Stock is reserved for guided work.");return base.movement(s,i,k,q,r,a,j);}};
+ return {...base,initial:()=>defaults(base.initial()),migrate:x=>defaults(base.migrate(x)),upgrade:x=>defaults(base.upgrade(x)),validate,training,saveEmployee,labourInfo,logActual,pauseTimer,resumeTimer,confirmTimer,openVariation,declineVariation,variations,pendingVariation,shiftOpen,shiftEvent,activeShift,openVisit,assess,photo,visiblePhotos,myobPayload,addPhoto:(s,v)=>{req(!byQuote(s,v.quoteId),"Add evidence through Guided FIELD.");return base.addPhoto(s,v);},visitQuote,present,accept,plan,held,release,start,use,finish,defer,resumeVisit,closeShift,phase,time:guardJob(base.time),recordJobResource:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);}return base.recordJobResource(s,jid,...args);},reserve:(s,jid,v)=>{const x=byJob(s,jid);req(!x||x.employeeId===v.technicianId,"Guided visit is assigned to another employee.");return base.reserve(s,jid,v);},advance:guardJob(base.advance),complete:guardJob(base.complete),invoice:guardJob(base.invoice),prepareMyob:(s,jid,at)=>{req(!byJob(s,jid)||byJob(s,jid).completion,"Complete the guided visit first.");return base.prepareMyob(s,jid,at);},send:guardQuote(base.send),approve:guardQuote(base.approve),revise:guardQuote(base.revise),decline:guardQuote(base.decline),saveQuote:(s,v,e="")=>{req(!e||!byQuote(s,e),"Edit this quote in Guided FIELD.");return base.saveQuote(s,v,e);},movement:(s,i,k,q,r,a,j=null)=>{req(!j||!byJob(s,j),"Record stock usage in Guided FIELD.");if(["Issue","Adjustment out","Job usage"].includes(k))req(base.stock(s,i)-held(s,i)>=base.amount(q),"Stock is reserved for guided work.");return base.movement(s,i,k,q,r,a,j);}};
 }
 const NordekField=fieldFactory(typeof module!=="undefined"&&module.exports?require("./guided.js"):NordekGuided);
 if(typeof module!=="undefined")module.exports=NordekField;
