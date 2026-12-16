@@ -147,9 +147,20 @@ function test(){
  f=flowForm("caption");set(f,"caption","Demo before");set(f,"reference","BEFORE-TRAINING");f.submit();
  eq(txt(get("ops-flow")).includes("Next step: Quotation"),true);f=flowForm("description");
  eq(all(f,n=>n.className==="quote-line").length,0);eq(all(f,n=>n.name==="packageId")[0].value,training.packageId);eq(all(f,n=>n.name==="measurement")[0].value,"1");
+ const projectSelect=all(f,n=>n.name==="projectId")[0];
+ eq(projectSelect.children.length,1);eq(projectSelect.value,"");eq(projectSelect.disabled,true);
+ eq(state().projects.some(p=>p.customerId!==training.customerId),true);
  f.submit();eq(state().quotes.at(-1).total,15950);eq(txt(get("ops-flow")).includes("Next step: Present quotation"),true);
  new Function("NordekField","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
  eq(txt(get("ops-flow")).includes("Next step: Present quotation"),true);
+ // Office quotes also filter projects and clear mismatches after a customer change.
+ click("ops-hub1","New quotation");f=firstForm("ops-hub1");
+ const customerControl=all(f,n=>n.name==="customerId")[0],projectControl=all(f,n=>n.name==="projectId")[0],matching=state().projects[0];
+ eq(projectControl.children.length,1);eq(projectControl.disabled,true);
+ customerControl.value=matching.customerId;customerControl.events.change();
+ eq(projectControl.children.some(o=>o.value===matching.id),true);eq(projectControl.disabled,false);
+ projectControl.value=matching.id;customerControl.value=training.customerId;customerControl.events.change();
+ eq(projectControl.value,"");eq(projectControl.children.length,1);eq(projectControl.disabled,true);
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");
