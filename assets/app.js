@@ -862,6 +862,4 @@ function shiftSummaries(){
  }
  window.addEventListener("storage",e=>{if(e.key===key||e.key===priorKey||e.key===oldKey||e.key===null)sync();});
  sync();
- const dialog=get("uat-dialog");const openFeedback=()=>{get("uat-module").value=location.hash||"#home";get("uat-status").textContent="";if(!dialog.open)dialog.showModal();};get("uat-open").addEventListener("click",openFeedback);get("uat-float").addEventListener("click",openFeedback);get("uat-close").addEventListener("click",()=>dialog.close());
- const feedback=get("uat-copy");if(feedback)feedback.addEventListener("click",async()=>{const report="NORDEK user test v0.10.1\nPage: "+(location.hash||"#home")+"\nModule: "+get("uat-module").value+"\nFeedback: "+get("uat-feedback").value;try{await navigator.clipboard.writeText(report);get("uat-status").textContent="Copied. Paste into a message to Christo.";}catch(e){get("uat-feedback").value=report;get("uat-status").textContent="Clipboard unavailable; select and copy the text manually.";}}); 
 })();
