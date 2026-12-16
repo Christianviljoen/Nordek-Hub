@@ -1,5 +1,5 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/guided.js");
+const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/field-flow.js");
 function test(){
  let count=0;function eq(a,b){if(a!==b)throw Error("Expected "+b+", got "+a);count++;}
  class Node {
@@ -28,7 +28,7 @@ function test(){
  const legacy=require("../assets/core.js"),old=JSON.stringify(legacy.initial()),stored={"nordek.demo.v1":old};let fail=false;
  const localStorage={getItem:k=>stored[k]??null,setItem:(k,v)=>{if(fail)throw Error("quota");stored[k]=v;}};
  const app=fs.readFileSync(path.join(__dirname,"..","assets/app.js"),"utf8");
- new Function("NordekGuided","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
+ new Function("NordekField","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
  const state=()=>JSON.parse(stored["nordek.demo.v3"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
  const click=(root,label)=>{const b=all(get(root),x=>x.tag==="button"&&txt(x)===label)[0];if(!b)throw Error("Missing button "+label+" in "+root);b.click();};
  const firstForm=root=>all(get(root),n=>n.tag==="form")[0];
@@ -78,7 +78,7 @@ function test(){
  let pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"packageId","PKG-001");set(pkg,"measurement","500");f.submit();
  eq(state().quotes[3].total,35750);eq(state().quotes[3].lines.length,1);eq(ops.quotePlan(state().quotes[3]).estimatedCost,21450);
  click("ops-hub1","Customer preview");let preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];
- eq(txt(preview).includes("Complete Lawn Maintenance"),true);eq(txt(preview).includes("Edging along paths"),true);eq(txt(preview).includes("$325.00"),true);eq(txt(preview).includes("$214.50"),false);eq(txt(preview).includes("Grounds labour"),false);eq(txt(preview).includes("$357.50"),true);click("ops-hub1","Close");
+ eq(txt(preview).includes("Complete Lawn Maintenance"),true);eq(txt(preview).includes("Edging along paths"),true);eq(txt(preview).includes("$325.00"),true);eq(txt(preview).includes("$214.50"),false);eq(txt(preview).includes("Grounds labour"),false);eq(txt(preview).includes("$357.50"),true);eq(all(preview,n=>n.tag==="table").length,1);eq(txt(preview).includes("Amount ex GST"),true);eq(txt(preview).includes("Total (incl GST)"),true);click("ops-hub1","Close");
  click("ops-hub1","Mark sent");firstForm("ops-hub1").submit();eq(state().jobs.length,1);
  click("ops-hub1","Customer approval");f=firstForm("ops-hub1");set(f,"reference","Lawn approval");f.submit();eq(state().jobs.length,2);eq(state().jobs[1].status,"Awaiting scheduling");
  click("ops-hub2","Schedule");f=firstForm("ops-hub2");set(f,"technicianId","EMP-001");f.submit();click("ops-field0","Start");eq(state().jobs[1].status,"In progress");
@@ -87,7 +87,7 @@ function test(){
  f=firstForm("ops-field5");set(f,"jobId","WO-002");set(f,"hours","2.5");set(f,"resourceId","R-001");set(f,"detail","Mow and edge");f.submit();eq(state().jobs[1].timeEntries[0].costRate,4500);eq(ops.jobCosting(state(),"WO-002").recordedCost,14250);
  click("ops-hub1","New package quotation");f=firstForm("ops-hub1");set(f,"customerId","C-002");set(f,"description","BOM and separate labour");set(f,"presentation","Lump sum");pkg=all(f,n=>n.className==="package-line")[0];set(pkg,"packageId","PKG-002");set(pkg,"measurement","1");
  const addResourceButton=all(f,n=>n.tag==="button"&&txt(n)==="Add catalogue item")[0];addResourceButton.click();const res=all(f,n=>n.className==="resource-line")[0];set(res,"resourceId","R-006");set(res,"description","Extra labour");set(res,"quantity","2");set(res,"unitPrice","100");f.submit();eq(state().quotes[4].subtotal,70000);eq(state().quotes[4].lines.length,2);eq(ops.quotePlan(state().quotes[4]).estimatedCost,30000);
- click("ops-hub1","Customer preview");preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];eq(txt(preview).includes("Build control panel"),true);eq(txt(preview).includes("$500.00"),false);eq(txt(preview).includes("$200.00"),false);eq(txt(preview).includes("$770.00"),true);
+ click("ops-hub1","Customer preview");preview=all(get("ops-hub1"),n=>n.className==="customer-preview")[0];eq(txt(preview).includes("Build control panel"),true);eq(txt(preview).includes("$500.00"),false);eq(txt(preview).includes("$200.00"),false);eq(txt(preview).includes("$770.00"),true);eq(txt(preview).includes("Rate ex GST"),false);eq(txt(preview).includes("Amount ex GST"),false);
  click("ops-hub1","Open print / PDF view");eq(printWin.opener,null);if(closed)throw Error(get("demo-message").textContent);eq(closed,false);eq(txt(printDoc.body).includes("$770.00"),true);eq(txt(printDoc.body).includes("$500.00"),false);eq(txt(printDoc.body).includes("$300.00"),false);eq(txt(printDoc.body).includes("Internal estimated cost"),false);eq(all(printDoc.body,n=>n.tag==="img")[0].src,"http://127.0.0.1:8768/assets/branding/nordek-logo-pdf.svg");all(printDoc.body,n=>n.tag==="button")[0].click();eq(printCalls,1);
  click("ops-hub1","Close");
  const pictures=Object.values(ids).flatMap(n=>all(n,x=>x.tag==="img"));const catalog=JSON.parse(fs.readFileSync(path.join(__dirname,"..","assets/manifest.json"),"utf8"));const paths=new Set(Object.values(catalog.icons.actions).map(i=>i.path));eq(pictures.length>0,true);eq(pictures.every(p=>paths.has(p.src)),true);
@@ -120,6 +120,65 @@ function test(){
  click("ops-hub6","Send to MYOB (demo)");eq(state().invoices.length,1);eq(state().invoices[0].myobHandoff.status,"Prepared locally");eq(txt(get("ops-hub6")).includes("NOT SENT"),true);
  const payload=JSON.parse(all(get("ops-hub6"),n=>n.className==="myob-handoff-text")[0].value);eq(payload.transmitted,false);eq(payload.totalCents,13200);eq(payload.evidence.length,2);
  click("ops-hub6","Close");click("ops-hub6","View MYOB handoff");eq(state().invoices.length,1);click("ops-hub6","Close");
+ // Complete a new guided visit from clock-in to shift close, using the real UI handlers.
+ const selectTech=all(get("ops-flow"),n=>n["aria-label"]==="Guided FIELD technician")[0];selectTech.value=state().employees.at(-1).id;selectTech.events.change();
+ click("ops-flow","Clock in");eq(state().shifts.length,1);
+ const flowForm=key=>all(get("ops-flow"),n=>n.tag==="form"&&all(n,x=>x.name===key).length)[0];
+ f=flowForm("customerId");set(f,"customerId","C-001");set(f,"site","Fictional visit site");f.submit();eq(state().visits.length,1);
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Unresolved demo issue");set(f,"result","Hold");f.submit();eq(ops.phase(state(),state().visits[0]),"Safety review");eq(flowForm("description"),undefined);
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Fictional review recorded");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Before evidence");
+ f=flowForm("caption");set(f,"caption","Before demo");set(f,"visibility","Quotation");set(f,"reference","BEFORE-1");f.submit();eq(state().visits[0].prePhotos.length,1);eq(ops.phase(state(),state().visits[0]),"Quotation");eq(txt(get("ops-flow")).includes("Next step: Quotation"),true);eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("View / add site photos"))[0].open,false);
+ f=flowForm("description");set(f,"description","Guided stock job");line=all(f,n=>n.className==="quote-line")[0];set(line,"itemId","P-001");set(line,"description","Demo material");set(line,"quantity","2");set(line,"unitPrice","100");f.submit();eq(ops.phase(state(),state().visits[0]),"Present quotation");eq(state().visits[0].prePhotos.length,0);eq(all(get("ops-flow"),n=>n.className==="customer-preview").some(n=>txt(n).includes("BEFORE-1")),true);
+ const guidedDoc=all(get("ops-flow"),n=>n.className==="customer-preview")[0];
+ eq(guidedDoc.children.findIndex(n=>n.className==="quote-doc-summary")<guidedDoc.children.findIndex(n=>n.className==="quote-doc-evidence"),true);
+ eq(all(guidedDoc,n=>n.tag==="figure").length,1);eq(txt(guidedDoc).includes("Reference only: BEFORE-1"),true);
+ click("ops-flow","Open print / PDF view");eq(txt(printDoc.body).includes("BEFORE-1"),true);eq(txt(printDoc.body).includes("Total (incl GST)"),true);eq(txt(printDoc.body).includes("Internal estimated cost"),false);
+ click("ops-flow","Present quotation");f=flowForm("po");set(f,"name","Demo customer");set(f,"po","CPO-DEMO");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Safety review");
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Pre-start review completed");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Reserve materials");
+ const stockBefore=ops.stock(state(),"P-001");click("ops-flow","Reserve planned materials");eq(ops.stock(state(),"P-001"),stockBefore);eq(ops.held(state(),"P-001"),200);
+ f=flowForm("start");set(f,"start","10:00");set(f,"end","11:00");f.submit();eq(ops.phase(state(),state().visits[0]),"Work and completion");
+ eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("1. Record / review materials"))[0].open,true);
+ eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("2. Actual labour"))[0].open,false);
+ f=flowForm("itemId");set(f,"quantity","1");f.submit();eq(ops.stock(state(),"P-001"),stockBefore-100);eq(ops.held(state(),"P-001"),100);
+ eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("1. Record / review materials"))[0].open,true);
+ click("ops-flow","Continue to labour");eq(Boolean(state().visits[0].materialsReviewedAt),true);
+ eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("2. Actual labour"))[0].open,true);
+ f=flowForm("hours");set(f,"hours","1");set(f,"detail","Demo work done");set(f,"confirm","yes");eq(all(f,n=>n.name==="resourceId").length,0);f.submit();eq(state().jobs.at(-1).timeEntries.length,1);
+ f=flowForm("caption");set(f,"stage","After");set(f,"caption","After demo");set(f,"visibility","Invoice");set(f,"reference","AFTER-1");f.submit();
+ f=flowForm("reconcile");set(f,"summary","Demo complete");set(f,"name","Demo customer");set(f,"confirm","yes");set(f,"reconcile","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Completed");eq(txt(get("ops-flow")).includes("Next step: Completed"),true);eq(ops.held(state(),"P-001"),0);eq(state().invoices.at(-1).myobHandoff.status,"Prepared locally");eq(ops.myobPayload(state(),state().jobs.at(-1).id).evidence.length,1);
+ click("ops-flow","Clock out & prepare Admin summary");eq(state().shifts[0].summary.visits[0].customerPO,"CPO-DEMO");eq(state().shifts[0].summary.items[0].used,100);click("ops-shift-summary","View Admin summary");eq(txt(get("ops-shift-summary")).includes("CPO-DEMO"),true);eq(all(get("ops-shift-summary"),n=>n.tag==="textarea")[0].value.includes("draft – not sent"),true);
+ click("ops-flow","Load complete visit example");const training=state().fieldTraining;click("ops-flow","Clock in");
+ f=flowForm("customerId");eq(all(f,n=>n.name==="customerId")[0].value,training.customerId);f.submit();
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Demo initial review");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();
+ f=flowForm("caption");set(f,"caption","Demo before");set(f,"reference","BEFORE-TRAINING");f.submit();
+ eq(txt(get("ops-flow")).includes("Next step: Quotation"),true);f=flowForm("description");
+ eq(all(f,n=>n.className==="quote-line").length,0);eq(all(f,n=>n.name==="packageId")[0].value,training.packageId);eq(all(f,n=>n.name==="measurement")[0].value,"1");
+ const projectSelect=all(f,n=>n.name==="projectId")[0];
+ eq(projectSelect.children.length,1);eq(projectSelect.value,"");eq(projectSelect.disabled,true);
+ eq(state().projects.some(p=>p.customerId!==training.customerId),true);
+ f.submit();eq(state().quotes.at(-1).total,15950);eq(txt(get("ops-flow")).includes("Next step: Present quotation"),true);
+ new Function("NordekField","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
+ eq(txt(get("ops-flow")).includes("Next step: Present quotation"),true);
+ // Office quotes also filter projects and clear mismatches after a customer change.
+ click("ops-hub1","New quotation");f=firstForm("ops-hub1");
+ const customerControl=all(f,n=>n.name==="customerId")[0],projectControl=all(f,n=>n.name==="projectId")[0],matching=state().projects[0];
+ eq(projectControl.children.length,1);eq(projectControl.disabled,true);
+ customerControl.value=matching.customerId;customerControl.events.change();
+ eq(projectControl.children.some(o=>o.value===matching.id),true);eq(projectControl.disabled,false);
+ projectControl.value=matching.id;customerControl.value=training.customerId;customerControl.events.change();
+ eq(projectControl.value,"");eq(projectControl.children.length,1);eq(projectControl.disabled,true);
+ // UI path: additional work from a live visit and approval without rewriting the signed quote.
+ click("ops-flow","Present quotation");f=flowForm("po");set(f,"name","Demo customer");set(f,"confirm","yes");f.submit();
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Pre-start review");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();
+ click("ops-flow","Reserve planned materials");f=flowForm("start");set(f,"start","10:00");set(f,"end","11:00");f.submit();
+ const orig=state().visits.at(-1),originalQuote=JSON.stringify(state().quotes.find(q=>q.id===orig.quoteId));
+ click("ops-flow","Add additional work / variation");f=all(get("ops-flow"),n=>n.tag==="form"&&all(n,x=>x.name==="reason").length&&txt(n).includes("Create additional quotation"))[0];set(f,"reason","Additional cable damage found");f.submit();
+ eq(state().visits.at(-1).variationOf,orig.id);eq(JSON.stringify(state().quotes.find(q=>q.id===orig.quoteId)),originalQuote);eq(txt(get("ops-flow")).includes("Additional work / variation"),true);
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Extra work review");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();
+ f=flowForm("caption");set(f,"caption","Extra damage");set(f,"reference","VAR-BEFORE");f.submit();
+ f=flowForm("description");set(f,"description","Additional cable replacement");line=all(f,n=>n.className==="quote-line")[0];set(line,"type","Material");set(line,"itemId",training.itemId);set(line,"description","Extra terminal");set(line,"quantity","1");set(line,"unitPrice","5");f.submit();
+ click("ops-flow","Present quotation");f=flowForm("po");set(f,"name","Demo customer");set(f,"confirm","yes");f.submit();eq(state().visits.at(-1).jobId,state().jobs.at(-1).id);
+ eq(JSON.stringify(state().quotes.find(q=>q.id===orig.quoteId)),originalQuote);
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");

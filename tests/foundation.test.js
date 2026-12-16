@@ -18,7 +18,7 @@ assert.ok(!html.includes('class="ico"'));
 assert.ok(!/\bon(?:click|input)=/.test(html));
 assert.ok(read("assets/app.js").includes('key="nordek.demo.v3"'));
 assert.ok(read("assets/app.js").includes('priorKey="nordek.demo.v2"'));
-assert.ok(html.includes('src="assets/catalogue.js"'));assert.ok(html.includes('src="assets/guided.js"'));
+assert.ok(html.includes('src="assets/catalogue.js"'));assert.ok(html.includes('src="assets/guided.js"'));assert.ok(html.includes('src="assets/field-flow.js"'));
 assert.ok(read("assets/app.js").includes('oldKey="nordek.demo.v1"'));
 assert.ok(html.includes('src="assets/operations.js"'));
 console.log("Foundation checks passed: 53 routes, 52 tiles, 101 icons, 5 brand assets; links and three storage keys checked.");
