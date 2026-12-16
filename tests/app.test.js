@@ -133,7 +133,10 @@ function test(){
  f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Pre-start review completed");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Reserve materials");
  const stockBefore=ops.stock(state(),"P-001");click("ops-flow","Reserve planned materials");eq(ops.stock(state(),"P-001"),stockBefore);eq(ops.held(state(),"P-001"),200);
  f=flowForm("start");set(f,"start","10:00");set(f,"end","11:00");f.submit();eq(ops.phase(state(),state().visits[0]),"Work and completion");
+ eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("1. Record / review materials"))[0].open,true);
+ eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("2. Actual labour"))[0].open,false);
  f=flowForm("itemId");set(f,"quantity","1");f.submit();eq(ops.stock(state(),"P-001"),stockBefore-100);eq(ops.held(state(),"P-001"),100);
+ eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("2. Actual labour"))[0].open,true);
  f=flowForm("hours");set(f,"hours","1");set(f,"detail","Demo work done");f.submit();eq(state().jobs.at(-1).timeEntries.length,1);
  f=flowForm("caption");set(f,"stage","After");set(f,"caption","After demo");set(f,"visibility","Invoice");set(f,"reference","AFTER-1");f.submit();
  f=flowForm("reconcile");set(f,"summary","Demo complete");set(f,"name","Demo customer");set(f,"confirm","yes");set(f,"reconcile","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Completed");eq(txt(get("ops-flow")).includes("Next step: Completed"),true);eq(ops.held(state(),"P-001"),0);eq(state().invoices.at(-1).myobHandoff.status,"Prepared locally");eq(ops.myobPayload(state(),state().jobs.at(-1).id).evidence.length,1);

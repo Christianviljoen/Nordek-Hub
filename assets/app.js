@@ -671,10 +671,15 @@ function fieldFlow(){
   const used=panel("Actual materials",table("Reserved / used materials",["SKU","Reserved","Used","Unused"],v.allocation.map(x=>row([state.items.find(i=>i.id===x.itemId).sku,units(x.quantity),units(x.used),units(x.quantity-x.used)]))));
   if(v.allocation.some(x=>x.used<x.quantity))used.append(form("Record actual parts consumed",[{name:"itemId",label:"Reserved item",type:"select",required:true,options:v.allocation.filter(x=>x.used<x.quantity).map(x=>[x.itemId,state.items.find(i=>i.id===x.itemId).sku]),value:v.allocation.find(x=>x.used<x.quantity).itemId},{name:"quantity",label:"Quantity used",type:"number",required:true,min:"0.01",value:"1"}],x=>flowWrite(s=>api.use(s,v.id,x.itemId,x.quantity,now()),"Actual usage recorded."),{submit:"Record usage"}).element);
   const logged=j.timeEntries.length>0,after=api.photosFor(state,v.quoteId).some(p=>p.stage==="After"),usedAny=v.allocation.some(x=>x.used>0);
-  card.append(flowDetails("1. Record / review materials"+(usedAny?" · usage recorded":""),used,!logged&&!after));
+  const materialsFirst=v.allocation.length>0&&!usedAny&&!logged&&!after;
+  const materialStep=flowDetails("1. Record / review materials"+(usedAny?" · usage recorded":""),used,materialsFirst);
+  card.append(materialStep);
   const labourForm=form("Actual labour",[{name:"hours",label:"Hours worked",type:"number",required:true,min:"0.01",max:"24"},{name:"resourceId",label:"Hourly labour cost (optional)",type:"select",options:[["","Uncosted"],...state.resources.filter(r=>r.active&&r.type==="Labour"&&r.unit.toLowerCase()==="hour").map(r=>[r.id,r.name+" · "+money(r.cost)+"/hour"])]},{name:"detail",label:"Work performed",required:true,maxLength:300}],x=>flowWrite(s=>api.time(s,j.id,today(),x.hours,x.detail,x.resourceId),"Actual labour recorded."),{submit:"Log labour"}).element;
-  card.append(flowDetails("2. Actual labour"+(logged?" · recorded":""),labourForm,!logged));
+  const labourStep=flowDetails("2. Actual labour"+(logged?" · recorded":""),labourForm,!logged&&!materialsFirst);
+  used.append(button("Continue to labour",()=>{materialStep.open=false;labourStep.open=true;labourStep.scrollIntoView({block:"start"});},"forward","button-primary"));
+  card.append(labourStep);
   card.append(flowDetails("3. After evidence"+(after?" · recorded":""),evidence,logged&&!after));
+  next.append(node("p",materialsFirst?"Current task: record actual materials, or continue to labour if none were used.":!logged?"Current task: log actual labour. You can reopen materials if more parts were used.":!after?"Current task: save after evidence.":"Current task: customer sign-off and stock reconciliation."));
   const sig=signaturePad("Customer completion signature");
   card.append(flowDetails("4. Customer sign-off and invoice",form("Completion and customer acknowledgement",[{name:"summary",label:"Work completed / outstanding items",type:"textarea",wide:true,required:true,maxLength:1000},{name:"name",label:"Customer representative (typed demo)",required:true,maxLength:120},{name:"confirm",label:"Customer acknowledges work?",type:"select",options:[["no","Not acknowledged"],["yes","Acknowledged (demo)"]]},{name:"reconcile",label:"Actual usage entered; release unused allocation?",type:"select",options:[["no","Not reconciled"],["yes","Confirmed"]]}],x=>flowWrite(s=>api.finish(s,v.id,{...x,on:today(),signature:sig.value()},now()),"Completed. Invoice handoff prepared locally; unused allocation released."),{submit:"Finish visit & prepare invoice",extra:()=>sig.element}).element,logged&&after));
  }

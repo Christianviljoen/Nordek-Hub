@@ -6,7 +6,7 @@
 Open a separate worktree of `dev/v0.9-field-operations` and run `Start-NORDEK-HUB.bat`. Python 3 required. Default http://127.0.0.1:8770/. Keep the terminal open. Prior versions remain untouched. The server is loopback-only; a remote tablet cannot reach the PC using its own localhost. Do not expose the demo server.
 
 ## First test: the complete visit
-FIELD → My jobs → Guided FIELD → **Load complete visit example**. Select the demo technician (Jordan Technician, selected automatically after load), clock in, open a visit for DEMO – Workshop visit. Complete the initial safety review with fictional details. Record before evidence (test image or reference), prepare quotation using Add BOM / package, select Demo workshop service – five terminals + labour, quantity 1. Quote $145 ex GST, $159.50 incl GST. Present, record fictional customer acceptance and optional customer PO. Review pre-start conditions separately. Reserve materials, book/start work, record four terminals used and one actual labour hour, record after evidence, customer acknowledgement and reconcile unused allocation. Invoice handoff is prepared locally. Clock out and review the Admin summary under HUB → Timesheets, or use Administration's link to it. See V0.9-HANDOVER.md.
+FIELD → My jobs → Guided FIELD → **Load complete visit example**. Select the demo technician (Jordan Technician, selected automatically after load), clock in, open a visit for DEMO – Workshop visit. Complete the initial safety review with fictional details. Record before evidence (test image or reference), prepare quotation using Add BOM / package, select Demo workshop service – five terminals + labour, quantity 1 (prefilled for the training customer). Quote $145 ex GST, $159.50 incl GST. Present, record fictional customer acceptance and optional customer PO. Review pre-start conditions separately. Reserve materials, book/start work, record four terminals used and one actual labour hour, record after evidence, customer acknowledgement and reconcile unused allocation. Invoice handoff is prepared locally. Clock out and review the Admin summary under HUB → Timesheets, or use Administration's link to it. See V0.9-HANDOVER.md.
 
 Training stock: 20 terminals; reserve 5 (physical on hand remains 20; available 15); consume 4 (on hand 16, available 15); release unused allocation of 1 at completion (available 16); reorder threshold 18, suggested 2 if no incoming PO. No actual purchase or email. Existing v0.8 training records are still available using Load training records.
 
@@ -28,10 +28,13 @@ node tests/navigation.test.js
 node tests/app.test.js
 python -m unittest discover -s tests -p test_server.py -v
 ```
-Evidence: 510 JS assertions passed in isolated JS runtime (including mocked DOM); static foundation checks passed. Eight Linux HTTP tests passed with disposable fixtures and verified server/test Git hashes. No physical tablet, real browser rendering, signature pointer interaction or Windows launch verification claimed.
+Evidence: 524 JS assertions passed in isolated JS runtime (including mocked DOM); static foundation checks passed. Eight Linux HTTP tests passed with disposable fixtures and verified server/test Git hashes. No physical tablet, real browser rendering, signature pointer interaction or Windows launch verification claimed.
 
 ## Storage
 The existing version 3 browser-local schema is extended with optional visit, shift and training records. Same-origin older data remains readable; original v1/v2 keys are untouched. Port 8770 isolates v0.8 data; there is no automatic cross-port migration. No production data or concurrent-write guarantees.
 
 ## Limits
 See V0.9-HANDOVER.md. Actual transfer between storeroom and vehicle, multi-location stock and physical return verification, legal e-signature identity/audit, secure media originals, approved WHS templates, secure server-side authorisation, production database, MYOB transmission/reconciliation, real email, supplier PO auto-creation, payroll, fleet km/fuel and equipment lifecycle are not implemented. User review is required before merge. No production deployment.
+
+## Guided usability revision
+The active task is first on screen. Successful guided saves bring the next stage into focus; optional evidence, history and deferral controls are collapsed. A unique open shift and active visit resume automatically after refresh. Multiple active visits still require selection. The training quotation starts with its package selected, rather than an empty manual line. Work sections open based on recorded usage, labour and after evidence; previous sections can be reopened. Mocked DOM verifies this behaviour; actual browser/tablet usability remains to be accepted.
