@@ -68,6 +68,27 @@ function fieldFactory(base){
  function use(s,vid,itemId,qty,at){stamp(at);const x=find(s.visits,vid),sh=requireShift(s,x);reviewed(s,x);req(at>=sh.in&&at>=job(s,x)?.startedAt,"Invalid usage time.");req(job(s,x)?.status==="In progress","Start work first.");const r=find(x.allocation.map(r=>({...r,id:r.itemId})),itemId),n=base.amount(qty);req(n>0&&n<=r.quantity-r.used,"Usage exceeds remaining allocation.");
   let next=base.movement(s,itemId,"Job usage",qty,x.id,at,x.jobId);const m=next.movements.at(-1);next=replace(next,"movements",m.id,{...m,shiftId:sh.id,visitId:vid});
   return replace(next,"visits",vid,{...x,allocation:x.allocation.map(r=>r.itemId===itemId?{...r,used:r.used+n}:r)});}
+ function employeeRate(s,eid){const e=find(s.employees,eid);return e.labourResourceId||"";}
+ function saveEmployee(s,v,eid=""){
+  const r=v.labourResourceId||"";if(r){const x=find(s.resources,r);req(x.active&&x.type==="Labour"&&x.unit.toLowerCase()==="hour","Choose an active hourly labour resource.");}
+  const n=base.saveEmployee(s,v,eid),e=eid?find(n.employees,eid):n.employees.at(-1);
+  return replace(n,"employees",e.id,{...e,labourResourceId:r});
+ }
+ function labourInfo(s,vid,at){
+  const v=find(s.visits,vid),j=job(s,v),sh=activeShift(s,v.employeeId);
+  const estimated=base.suggestedMinutes(find(s.quotes,v.quoteId));
+  const reserved=j.booking?(Number(j.booking.end.slice(0,2))*60+Number(j.booking.end.slice(3)))-(Number(j.booking.start.slice(0,2))*60+Number(j.booking.start.slice(3))):null;
+  const start=j.startedAt&&sh?Math.max(Date.parse(j.startedAt),Date.parse(sh.in)):null,end=Date.parse(at);
+  const breaks=start===null?0:sh.breaks.reduce((n,b)=>n+Math.max(0,Math.min(end,Date.parse(b.end||at))-Math.max(start,Date.parse(b.start))),0);
+  const elapsed=start===null?0:Math.max(0,end-start-breaks);
+  const recorded=j.timeEntries.reduce((n,t)=>n+t.hours,0);
+  return {estimated,reserved,recorded,elapsedMinutes:Math.floor(elapsed/60000),resourceId:employeeRate(s,v.employeeId)};
+ }
+ function logActual(s,vid,v,at){
+  stamp(at);const x=find(s.visits,vid);reviewed(s,x);req(job(s,x)?.status==="In progress","Start work first.");
+  req(v.confirm==="yes","Confirm actual time; estimated and reserved time are not actual hours.");
+  return base.time(s,x.jobId,v.on,v.hours,text(v.detail||"Work performed: "+find(s.quotes,x.quoteId).description,300),employeeRate(s,x.employeeId));
+ }
  function finish(s,vid,v,at){stamp(at);const x=find(s.visits,vid),sh=requireShift(s,x);reviewed(s,x);req(at>=sh.in&&at>=job(s,x)?.startedAt,"Invalid completion time.");req(!x.completion&&job(s,x)?.status==="In progress","Job is not active.");req(v.confirm==="yes"&&v.reconcile==="yes","Record customer acknowledgement and confirm actual stock usage / unused allocation.");
   req(base.photosFor(s,x.quoteId).some(p=>p.stage==="After"),"Record after evidence first (test photo or reference).");req(job(s,x).timeEntries.length>0,"Record actual labour before completion.");
   const name=text(v.name,120),summary=text(v.summary,1000);
@@ -97,6 +118,7 @@ function fieldFactory(base){
   }
   for(const i of s.items)req(held(s,i.id)<=base.stock(s,i.id),"Stock is reserved for another visit.");
   for(const m of s.movements.filter(m=>m.visitId||m.shiftId)){const v=find(s.visits,m.visitId),sh=find(s.shifts,m.shiftId);req(m.kind==="Job usage"&&v.jobId===m.jobId&&v.employeeId===sh.employeeId&&m.at>=sh.in&&(!sh.out||m.at<=sh.out),"Invalid guided movement linkage.");}
+  for(const e of s.employees)if(e.labourResourceId){const r=find(s.resources,e.labourResourceId);req(r.type==="Labour"&&r.unit.toLowerCase()==="hour","Invalid employee labour resource.");}
   if(s.fieldTraining){for(const [key,k] of [["customerId","customers"],["employeeId","employees"],["itemId","items"],["resourceId","resources"],["packageId","packages"]])find(s[k],s.fieldTraining[key]);}
   return s;}
  function training(s,at){
@@ -109,13 +131,14 @@ function fieldFactory(base){
   const itemId=s.items.at(-1).id;s=base.movement(s,itemId,"Receipt","20","Fictional training opening receipt",at);
   s=base.saveResource(s,{code:code("DEMO-FIELD-LAB-",s.resources,"code"),name:"Demo visit labour",type:"Labour",unit:"hour",cost:"60",sale:"120"});
   const resourceId=s.resources.at(-1).id;
+  s=replace(s,"employees",employeeId,{...find(s.employees,employeeId),labourResourceId:resourceId});
   s=base.savePackage(s,{code:code("DEMO-FIELD-PACK-",s.packages,"code"),name:"Demo workshop service – five terminals + labour",kind:"Service package",unit:"job",baseMeasure:"1",mode:"Fixed",rate:"145",scope:["Fictional maintenance service","Record completed work"],components:[{sourceId:itemId,quantity:"5",basis:"Proportional"},{sourceId:resourceId,quantity:"1",basis:"Proportional"}]});
   return {...s,fieldTraining:{customerId,employeeId,itemId,resourceId,packageId:s.packages.at(-1).id}};
  }
  // Guard old module shortcuts for guided records; use the guided transition instead.
  function guardJob(fn){return (s,jid,...args)=>{req(!byJob(s,jid),"Continue this job in Guided FIELD.");return fn(s,jid,...args);};}
  function guardQuote(fn){return (s,qid,...args)=>{req(!byQuote(s,qid),"Continue this quote in Guided FIELD.");return fn(s,qid,...args);};}
- return {...base,initial:()=>defaults(base.initial()),migrate:x=>defaults(base.migrate(x)),upgrade:x=>defaults(base.upgrade(x)),validate,training,shiftOpen,shiftEvent,activeShift,openVisit,assess,photo,visiblePhotos,myobPayload,addPhoto:(s,v)=>{req(!byQuote(s,v.quoteId),"Add evidence through Guided FIELD.");return base.addPhoto(s,v);},visitQuote,present,accept,plan,held,release,start,use,finish,defer,resumeVisit,closeShift,phase,time:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);req(!v.deferred,"Visit deferred.");}return base.time(s,jid,...args);},recordJobResource:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);}return base.recordJobResource(s,jid,...args);},reserve:(s,jid,v)=>{const x=byJob(s,jid);req(!x||x.employeeId===v.technicianId,"Guided visit is assigned to another employee.");return base.reserve(s,jid,v);},advance:guardJob(base.advance),complete:guardJob(base.complete),invoice:guardJob(base.invoice),prepareMyob:(s,jid,at)=>{req(!byJob(s,jid)||byJob(s,jid).completion,"Complete the guided visit first.");return base.prepareMyob(s,jid,at);},send:guardQuote(base.send),approve:guardQuote(base.approve),revise:guardQuote(base.revise),decline:guardQuote(base.decline),saveQuote:(s,v,e="")=>{req(!e||!byQuote(s,e),"Edit this quote in Guided FIELD.");return base.saveQuote(s,v,e);},movement:(s,i,k,q,r,a,j=null)=>{req(!j||!byJob(s,j),"Record stock usage in Guided FIELD.");if(["Issue","Adjustment out","Job usage"].includes(k))req(base.stock(s,i)-held(s,i)>=base.amount(q),"Stock is reserved for guided work.");return base.movement(s,i,k,q,r,a,j);}};
+ return {...base,initial:()=>defaults(base.initial()),migrate:x=>defaults(base.migrate(x)),upgrade:x=>defaults(base.upgrade(x)),validate,training,saveEmployee,labourInfo,logActual,shiftOpen,shiftEvent,activeShift,openVisit,assess,photo,visiblePhotos,myobPayload,addPhoto:(s,v)=>{req(!byQuote(s,v.quoteId),"Add evidence through Guided FIELD.");return base.addPhoto(s,v);},visitQuote,present,accept,plan,held,release,start,use,finish,defer,resumeVisit,closeShift,phase,time:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);req(!v.deferred,"Visit deferred.");}return base.time(s,jid,...args);},recordJobResource:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);}return base.recordJobResource(s,jid,...args);},reserve:(s,jid,v)=>{const x=byJob(s,jid);req(!x||x.employeeId===v.technicianId,"Guided visit is assigned to another employee.");return base.reserve(s,jid,v);},advance:guardJob(base.advance),complete:guardJob(base.complete),invoice:guardJob(base.invoice),prepareMyob:(s,jid,at)=>{req(!byJob(s,jid)||byJob(s,jid).completion,"Complete the guided visit first.");return base.prepareMyob(s,jid,at);},send:guardQuote(base.send),approve:guardQuote(base.approve),revise:guardQuote(base.revise),decline:guardQuote(base.decline),saveQuote:(s,v,e="")=>{req(!e||!byQuote(s,e),"Edit this quote in Guided FIELD.");return base.saveQuote(s,v,e);},movement:(s,i,k,q,r,a,j=null)=>{req(!j||!byJob(s,j),"Record stock usage in Guided FIELD.");if(["Issue","Adjustment out","Job usage"].includes(k))req(base.stock(s,i)-held(s,i)>=base.amount(q),"Stock is reserved for guided work.");return base.movement(s,i,k,q,r,a,j);}};
 }
 const NordekField=fieldFactory(typeof module!=="undefined"&&module.exports?require("./guided.js"):NordekGuided);
 if(typeof module!=="undefined")module.exports=NordekField;

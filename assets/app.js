@@ -5,7 +5,7 @@
  const units=v=>String(v/100), fieldMoney=v=>v==null?"":(v/100).toFixed(2);
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
  const now=()=>new Date().toISOString();
- let state=null, inventoryTab='stock', fieldEmployee='', focusedJob='', flowEmployee='', flowVisit='', flowFocus=null;
+ let state=null, inventoryTab='stock', fieldEmployee='', focusedJob='', flowEmployee='', flowVisit='', flowFocus=null, flowMaterialReviewed="";
  const activeEditors=new Map();
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(cls)e.className=cls;return e;};
  const append=(root,...items)=>{root.append(...items.filter(x=>x!==null&&x!==undefined));return root;};
@@ -553,7 +553,7 @@
   const r=section("hub13"),defs=[["name","Employee name",160,true],["role","Role / position",120,true],["specialisation","Technical specialisation",160],["email","Work email",160],["phone","Work phone",50],["notes","Notes (no private information)",1000]];
   function edit(e,close){
    const fields=defs.map(([name,label,maxLength,required])=>({name,label,maxLength,required,value:e?.[name]||"",type:name==="email"?"email":name==="phone"?"tel":name==="notes"?"textarea":"text",wide:name==="notes"}));
-   fields.push({name:"status",label:"Status",type:"select",options:[["Active","Active"],["Inactive","Inactive"]],value:e?.status||"Active",required:true});
+   fields.push({name:"status",label:"Status",type:"select",options:[["Active","Active"],["Inactive","Inactive"]],value:e?.status||"Active",required:true},{name:"labourResourceId",label:"Default internal hourly labour resource (office configuration)",type:"select",options:[["","Not configured"],...state.resources.filter(r=>r.active&&r.type==="Labour"&&r.unit.toLowerCase()==="hour").map(r=>[r.id,r.name+" · "+money(r.cost)+"/hour"])],value:e?.labourResourceId||""});
    return form(e?"Edit "+e.id:"New fictional employee",fields,v=>write(s=>api.saveEmployee(s,v,e?.id||""),"Employee saved."),{cancel:close}).element;
   }
   r.append(panel("Employee register",button("New employee",()=>editor(r,"Employee details",close=>edit(null,close)),"add","button-primary")),table("Employees",["ID","Name","Role","Specialisation","Work contact","Status","Actions"],newest(state.employees).map(e=>row([e.id,e.name,e.role,e.specialisation||"Not set",[e.phone,e.email].filter(Boolean).join(" / ")||"Not set",e.status,button("Edit",()=>editor(r,"Employee details",close=>edit(e,close)),"edit")],Object.values(e).join(" ")))));
@@ -702,15 +702,16 @@ function fieldFlow(){
  }else if(phase==="Start work"){
   card.append(form("Confirm booking and start work",[{name:"on",label:"Work date",type:"date",value:today(),required:true},{name:"start",label:"Reservation start",type:"time",value:j.booking?.start||"09:00",required:true},{name:"end",label:"Reservation end",type:"time",value:j.booking?.end||"10:00",required:true}],x=>flowWrite(s=>api.start(s,v.id,x,now()),"Work started."),{submit:"Start work"}).element);
  }else if(phase==="Work and completion"){
-  const used=panel("Actual materials",table("Reserved / used materials",["SKU","Reserved","Used","Unused"],v.allocation.map(x=>row([state.items.find(i=>i.id===x.itemId).sku,units(x.quantity),units(x.used),units(x.quantity-x.used)]))));
+  const used=panel("Actual materials",v.allocation.length?table("Reserved / used materials",["SKU","Reserved","Used","Unused"],v.allocation.map(x=>row([state.items.find(i=>i.id===x.itemId).sku,units(x.quantity),units(x.used),units(x.quantity-x.used)]))):node("p","No stock-linked materials were included in this quotation. Nothing was reserved. If additional parts are needed, quote the additional work before using them."));
   if(v.allocation.some(x=>x.used<x.quantity))used.append(form("Record actual parts consumed",[{name:"itemId",label:"Reserved item",type:"select",required:true,options:v.allocation.filter(x=>x.used<x.quantity).map(x=>[x.itemId,state.items.find(i=>i.id===x.itemId).sku]),value:v.allocation.find(x=>x.used<x.quantity).itemId},{name:"quantity",label:"Quantity used",type:"number",required:true,min:"0.01",value:"1"}],x=>flowWrite(s=>api.use(s,v.id,x.itemId,x.quantity,now()),"Actual usage recorded."),{submit:"Record usage"}).element);
   const logged=j.timeEntries.length>0,after=api.photosFor(state,v.quoteId).some(p=>p.stage==="After"),usedAny=v.allocation.some(x=>x.used>0);
-  const materialsFirst=v.allocation.length>0&&!usedAny&&!logged&&!after;
+  const materialsFirst=!usedAny&&!logged&&!after&&flowMaterialReviewed!==v.id;
   const materialStep=flowDetails("1. Record / review materials"+(usedAny?" · usage recorded":""),used,materialsFirst);
   card.append(materialStep);
-  const labourForm=form("Actual labour",[{name:"hours",label:"Hours worked",type:"number",required:true,min:"0.01",max:"24"},{name:"resourceId",label:"Hourly labour cost (optional)",type:"select",options:[["","Uncosted"],...state.resources.filter(r=>r.active&&r.type==="Labour"&&r.unit.toLowerCase()==="hour").map(r=>[r.id,r.name+" · "+money(r.cost)+"/hour"])]},{name:"detail",label:"Work performed",required:true,maxLength:300}],x=>flowWrite(s=>api.time(s,j.id,today(),x.hours,x.detail,x.resourceId),"Actual labour recorded."),{submit:"Log labour"}).element;
+  const li=api.labourInfo(state,v.id,now());
+  const labourForm=append(node("div"),node("p","Quoted labour: "+li.estimated+" min · Reserved time: "+(li.reserved===null?"Not set":li.reserved+" min")+" · Recorded actual: "+units(li.recorded)+" h"),node("p","Elapsed this shift: "+li.elapsedMinutes+" min (excludes recorded breaks; may include waiting). Confirm or correct actual job time. The customer price does not change."),form("Confirm actual labour",[{name:"hours",label:"Actual hours (confirm or correct)",type:"number",required:true,min:"0.01",max:"24",value:li.recorded?"":li.elapsedMinutes?String(Math.round(li.elapsedMinutes/60*100)/100):""},{name:"detail",label:"Work performed (edit if needed)",required:true,maxLength:300,value:q.description},{name:"confirm",label:"Actual time is correct?",type:"select",options:[["no","Review time"],["yes","Confirmed"]],value:"no"}],x=>flowWrite(s=>api.logActual(s,v.id,{...x,on:today()},now()),"Actual labour recorded."),{submit:"Confirm labour & continue"}).element);
   const labourStep=flowDetails("2. Actual labour"+(logged?" · recorded":""),labourForm,!logged&&!materialsFirst);
-  used.append(button("Continue to labour",()=>{materialStep.open=false;labourStep.open=true;labourStep.scrollIntoView({block:"start"});},"forward","button-primary"));
+  used.append(button("Continue to labour",()=>{flowMaterialReviewed=v.id;materialStep.open=false;labourStep.open=true;labourStep.scrollIntoView({block:"start"});},"forward","button-primary"));
   card.append(labourStep);
   card.append(flowDetails("3. After evidence"+(after?" · recorded":""),evidence,logged&&!after));
   next.append(node("p",materialsFirst?"Current task: record actual materials, or continue to labour if none were used.":!logged?"Current task: log actual labour. You can reopen materials if more parts were used.":!after?"Current task: save after evidence.":"Current task: customer sign-off and stock reconciliation."));

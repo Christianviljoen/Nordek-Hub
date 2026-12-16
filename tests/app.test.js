@@ -141,7 +141,7 @@ function test(){
  eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("2. Actual labour"))[0].open,false);
  f=flowForm("itemId");set(f,"quantity","1");f.submit();eq(ops.stock(state(),"P-001"),stockBefore-100);eq(ops.held(state(),"P-001"),100);
  eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("2. Actual labour"))[0].open,true);
- f=flowForm("hours");set(f,"hours","1");set(f,"detail","Demo work done");f.submit();eq(state().jobs.at(-1).timeEntries.length,1);
+ f=flowForm("hours");set(f,"hours","1");set(f,"detail","Demo work done");set(f,"confirm","yes");eq(all(f,n=>n.name==="resourceId").length,0);f.submit();eq(state().jobs.at(-1).timeEntries.length,1);
  f=flowForm("caption");set(f,"stage","After");set(f,"caption","After demo");set(f,"visibility","Invoice");set(f,"reference","AFTER-1");f.submit();
  f=flowForm("reconcile");set(f,"summary","Demo complete");set(f,"name","Demo customer");set(f,"confirm","yes");set(f,"reconcile","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Completed");eq(txt(get("ops-flow")).includes("Next step: Completed"),true);eq(ops.held(state(),"P-001"),0);eq(state().invoices.at(-1).myobHandoff.status,"Prepared locally");eq(ops.myobPayload(state(),state().jobs.at(-1).id).evidence.length,1);
  click("ops-flow","Clock out & prepare Admin summary");eq(state().shifts[0].summary.visits[0].customerPO,"CPO-DEMO");eq(state().shifts[0].summary.items[0].used,100);click("ops-shift-summary","View Admin summary");eq(txt(get("ops-shift-summary")).includes("CPO-DEMO"),true);eq(all(get("ops-shift-summary"),n=>n.tag==="textarea")[0].value.includes("draft – not sent"),true);
