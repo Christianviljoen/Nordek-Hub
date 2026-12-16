@@ -140,6 +140,8 @@ function test(){
  eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("1. Record / review materials"))[0].open,true);
  eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("2. Actual labour"))[0].open,false);
  f=flowForm("itemId");set(f,"quantity","1");f.submit();eq(ops.stock(state(),"P-001"),stockBefore-100);eq(ops.held(state(),"P-001"),100);
+ eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("1. Record / review materials"))[0].open,true);
+ click("ops-flow","Continue to labour");eq(Boolean(state().visits[0].materialsReviewedAt),true);
  eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("2. Actual labour"))[0].open,true);
  f=flowForm("hours");set(f,"hours","1");set(f,"detail","Demo work done");set(f,"confirm","yes");eq(all(f,n=>n.name==="resourceId").length,0);f.submit();eq(state().jobs.at(-1).timeEntries.length,1);
  f=flowForm("caption");set(f,"stage","After");set(f,"caption","After demo");set(f,"visibility","Invoice");set(f,"reference","AFTER-1");f.submit();
@@ -165,6 +167,18 @@ function test(){
  eq(projectControl.children.some(o=>o.value===matching.id),true);eq(projectControl.disabled,false);
  projectControl.value=matching.id;customerControl.value=training.customerId;customerControl.events.change();
  eq(projectControl.value,"");eq(projectControl.children.length,1);eq(projectControl.disabled,true);
+ // UI path: additional work from a live visit and approval without rewriting the signed quote.
+ click("ops-flow","Present quotation");f=flowForm("po");set(f,"name","Demo customer");set(f,"confirm","yes");f.submit();
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Pre-start review");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();
+ click("ops-flow","Reserve planned materials");f=flowForm("start");set(f,"start","10:00");set(f,"end","11:00");f.submit();
+ const orig=state().visits.at(-1),originalQuote=JSON.stringify(state().quotes.find(q=>q.id===orig.quoteId));
+ click("ops-flow","Add additional work / variation");f=all(get("ops-flow"),n=>n.tag==="form"&&all(n,x=>x.name==="reason").length&&txt(n).includes("Create additional quotation"))[0];set(f,"reason","Additional cable damage found");f.submit();
+ eq(state().visits.at(-1).variationOf,orig.id);eq(JSON.stringify(state().quotes.find(q=>q.id===orig.quoteId)),originalQuote);eq(txt(get("ops-flow")).includes("Additional work / variation"),true);
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Extra work review");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();
+ f=flowForm("caption");set(f,"caption","Extra damage");set(f,"reference","VAR-BEFORE");f.submit();
+ f=flowForm("description");set(f,"description","Additional cable replacement");line=all(f,n=>n.className==="quote-line")[0];set(line,"type","Material");set(line,"itemId",training.itemId);set(line,"description","Extra terminal");set(line,"quantity","1");set(line,"unitPrice","5");f.submit();
+ click("ops-flow","Present quotation");f=flowForm("po");set(f,"name","Demo customer");set(f,"confirm","yes");f.submit();eq(state().visits.at(-1).jobId,state().jobs.at(-1).id);
+ eq(JSON.stringify(state().quotes.find(q=>q.id===orig.quoteId)),originalQuote);
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");
