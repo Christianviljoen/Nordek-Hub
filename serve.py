@@ -60,7 +60,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     try:
-        port = int(os.environ.get("NORDEK_PORT", "8770"))
+        port = int(os.environ.get("NORDEK_PORT", "8771"))
         if not 1 <= port <= 65535:
             raise ValueError("NORDEK_PORT must be between 1 and 65535")
         allowed = allowed_paths(ROOT)
@@ -70,7 +70,7 @@ def main():
         return 1
     url = f"http://{HOST}:{port}/"
     with server:
-        print(f"NORDEK HUB v0.9 candidate: {url}")
+        print(f"NORDEK HUB v0.10 candidate: {url}")
         print(f"Application root: {ROOT}")
         print(f"Process ID: {os.getpid()}")
         print("Keep this window open. Press Ctrl+C to stop.")
