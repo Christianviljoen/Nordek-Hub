@@ -20,13 +20,30 @@ function fieldFactory(base){
   const q=j?find(s.quotes,j.quoteId):null,c=find(s.customers,q?.customerId||v.customerId);
   return add(s,"visits",{id:id("VIS",s.visits),employeeId:v.employeeId,customerId:c.id,site:text(v.site||q?.siteAddress||c.siteAddress||"Site to be confirmed",500),opened:at,quoteId:q?.id??null,jobId:j?.id??null,assessment:[],prePhotos:[],photoVisibility:{},acceptance:null,completion:null,allocation:null,deferred:null});}
  const latest=v=>v.assessment.at(-1);
+ const variations=(s,vid)=>s.visits.filter(v=>v.variationOf===vid);
+ const pendingVariation=(s,vid)=>variations(s,vid).find(v=>!v.completion&&!v.deferred);
+ function openVariation(s,vid,reason,at){
+  stamp(at);const parent=find(s.visits,vid),sh=requireShift(s,parent);req(at>=sh.in&&at>=job(s,parent)?.startedAt&&(!latest(parent)||at>=latest(parent).at),"Invalid variation time.");
+  req(job(s,parent)?.status==="In progress"&&!parent.completion&&!parent.deferred,"Start the original job before raising a variation.");
+  req(!parent.variationOf,"Raise additional variations from the original visit.");
+  req(!pendingVariation(s,vid),"Finish or defer the existing variation first.");
+  const note=text(reason,300);
+  const n=replace(s,"visits",vid,{...parent,assessment:[...parent.assessment,{at,result:"Hold",reviewer:"Demo workflow",notes:"Additional work discovered: "+note,stage:"Pre-start / changed conditions"}]});
+  const next=openVisit(n,{employeeId:parent.employeeId,customerId:parent.customerId,site:parent.site},at),child=next.visits.at(-1);
+  return replace(next,"visits",child.id,{...child,variationOf:vid,variationReason:note});
+ }
+ function declineVariation(s,vid,v,at){
+  stamp(at);const x=find(s.visits,vid);requireShift(s,x);req(x.variationOf&&!x.jobId&&!x.deferred&&x.quoteId,"No presented variation to decline.");
+  const n=base.decline(s,x.quoteId,v.on,text(v.reason,200));
+  return replace(n,"visits",vid,{...x,deferred:{at,reason:"Customer declined: "+v.reason},variationDeclined:true});
+ }
  const hasBefore=(s,v)=>v.prePhotos.some(p=>p.stage==="Before")||Boolean(v.quoteId&&base.photosFor(s,v.quoteId).some(p=>p.stage==="Before"));
- function assess(s,vid,v,at){stamp(at);const x=find(s.visits,vid);requireShift(s,x);req(!x.completion&&!x.deferred,"Visit closed.");req(["Reviewed","Hold"].includes(v.result),"Select review outcome.");req(!v.result||v.result!=="Reviewed"||v.confirm==="yes","Confirm the applicable requirements were reviewed with the responsible person.");
+ function assess(s,vid,v,at){stamp(at);const x=find(s.visits,vid);requireShift(s,x);req(!x.completion&&!x.deferred,"Visit closed.");req(!pendingVariation(s,vid),"Resolve the additional work quotation before reviewing the original job.");req(["Reviewed","Hold"].includes(v.result),"Select review outcome.");req(!v.result||v.result!=="Reviewed"||v.confirm==="yes","Confirm the applicable requirements were reviewed with the responsible person.");
   const sh=requireShift(s,x);req(at>=sh.in&&at>=x.opened&&(!latest(x)||at>=latest(x).at),"Review time cannot go backwards.");
   const a={at,stage:x.jobId?"Pre-start / changed conditions":"Quotation assessment",result:v.result,notes:text(v.notes,1000),reviewer:text(v.reviewer,120)};
   return replace(s,"visits",vid,{...x,assessment:[...x.assessment,a]});}
  function reviewCurrent(s,v){const a=latest(v);return a?.result==="Reviewed"&&a.at>=(activeShift(s,v.employeeId)?.in||v.opened)&&(!v.jobId||a.stage==="Pre-start / changed conditions");}
- function reviewed(s,v){requireShift(s,v);req(reviewCurrent(s,v),"Safety review pending, on hold or from an earlier shift. Review current conditions with the responsible person before continuing.");}
+ function reviewed(s,v){requireShift(s,v);req(!pendingVariation(s,v.id),"Complete or defer the linked variation before continuing the original job.");req(reviewCurrent(s,v),"Safety review pending, on hold or from an earlier shift. Review current conditions with the responsible person before continuing.");}
  function photo(s,vid,v,at){stamp(at);const x=find(s.visits,vid),sh=requireShift(s,x);req(at>=sh.in&&at>=x.opened,"Invalid evidence time.");req(!x.completion&&!x.deferred,"Visit closed.");req(["Before","Progress","After"].includes(v.stage),"Invalid photo stage.");req(v.stage==="Before"||job(s,x)?.status==="In progress","Start work before recording progress/after evidence.");
   const data=v.data??null;req(data===null||typeof data==="string"&&data.length<=450000&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(data),"Invalid photo data.");
   const visibility=v.visibility||"Internal only";req(["Internal only","Quotation","Completion report","Invoice"].includes(visibility),"Select evidence visibility.");
@@ -41,7 +58,7 @@ function fieldFactory(base){
   for(const p of x.prePhotos){n=base.addPhoto(n,{...p,quoteId:q.id,jobId:null});photoVisibility[n.photos.at(-1).id]=p.visibility||"Internal only";}
   return replace(n,"visits",vid,{...x,quoteId:q.id,prePhotos:[],photoVisibility});}
  function visiblePhotos(s,qid,channel){const v=byQuote(s,qid);return v?base.photosFor(s,qid).filter(p=>v.photoVisibility?.[p.id]===channel):[];}
- function myobPayload(s,jid){const p=base.myobPayload(s,jid),v=byJob(s,jid);if(!v)return p;const ids=new Set(visiblePhotos(s,v.quoteId,"Invoice").map(x=>x.id));return {...p,customerPO:v.acceptance?.po||"",evidence:p.evidence.filter(x=>ids.has(x.id))};}
+ function myobPayload(s,jid){const p=base.myobPayload(s,jid),v=byJob(s,jid);if(!v)return p;const ids=new Set(visiblePhotos(s,v.quoteId,"Invoice").map(x=>x.id));return {...p,customerPO:v.acceptance?.po||"",...(v.variationOf?{originalQuoteId:find(s.visits,v.variationOf).quoteId,originalWorkOrderId:find(s.visits,v.variationOf).jobId}:{}),evidence:p.evidence.filter(x=>ids.has(x.id))};}
  function present(s,vid,on){const x=find(s.visits,vid);requireShift(s,x);reviewed(s,x);req(x.quoteId&&!x.jobId&&!x.deferred,"Prepare the quotation first.");return base.send(s,x.quoteId,on);}
  function signature(v){
   if(v==null)return null;
@@ -62,8 +79,12 @@ function fieldFactory(base){
  function release(s,vid){const x=find(s.visits,vid);requireShift(s,x);reviewed(s,x);req(x.jobId&&!x.allocation&&!x.deferred&&["Scheduled","Awaiting scheduling"].includes(job(s,x).status),"Stock already reserved or visit not approved.");
   const rows=plan(s,x);for(const r of rows)req(base.stock(s,r.itemId)-held(s,r.itemId)>=r.quantity,"Insufficient available stock: "+find(s.items,r.itemId).sku+". Defer work or arrange supply.");
   return replace(s,"visits",vid,{...x,allocation:rows.map(r=>({...r,used:0}))});}
- function start(s,vid,v,at){stamp(at);const x=find(s.visits,vid);requireShift(s,x);reviewed(s,x);req(x.allocation!==null&&!x.deferred,"Confirm stock allocation first.");req(hasBefore(s,x),"Record before evidence first.");req(!s.visits.some(v=>v.id!==vid&&v.employeeId===x.employeeId&&!v.completion&&!v.deferred&&job(s,v)?.status==="In progress"),"Another guided job is still in progress for this technician.");let n=s,j=job(s,x);
-  if(j.status==="Awaiting scheduling"||j.status==="Scheduled"&&j.technicianId===x.employeeId&&(j.scheduledDate!==v.on||!j.booking))n=base.reserve(n,j.id,{scheduledDate:v.on,technicianId:x.employeeId,startTime:v.start,endTime:v.end,instructions:"Guided visit"});
+ function start(s,vid,v,at){stamp(at);const x=find(s.visits,vid);requireShift(s,x);reviewed(s,x);req(x.allocation!==null&&!x.deferred,"Confirm stock allocation first.");req(hasBefore(s,x),"Record before evidence first.");req(!s.visits.some(y=>y.id!==vid&&y.id!==x.variationOf&&y.employeeId===x.employeeId&&!y.completion&&!y.deferred&&job(s,y)?.status==="In progress"),"Another guided job is still in progress for this technician.");let n=s,j=job(s,x);
+  const parent=x.variationOf?find(s.visits,x.variationOf):null,pj=parent?job(s,parent):null;
+  if(pj?.status==="In progress"&&pj.scheduledDate===v.on){
+   req(pendingVariation(s,parent.id)?.id===x.id,"Variation is not active.");
+   n=base.schedule(n,j.id,{scheduledDate:v.on,technicianId:x.employeeId,instructions:"Additional work at "+pj.id+"; shares original site attendance."});
+  }else if(j.status==="Awaiting scheduling"||j.status==="Scheduled"&&j.technicianId===x.employeeId&&(j.scheduledDate!==v.on||!j.booking))n=base.reserve(n,j.id,{scheduledDate:v.on,technicianId:x.employeeId,startTime:v.start,endTime:v.end,instructions:"Guided visit"});
   j=job(n,x);req(j.technicianId===x.employeeId&&j.scheduledDate===v.on,"Confirm the assigned technician and today's booking.");return base.advance(n,j.id,at);}
  function use(s,vid,itemId,qty,at){stamp(at);const x=find(s.visits,vid),sh=requireShift(s,x);reviewed(s,x);req(at>=sh.in&&at>=job(s,x)?.startedAt,"Invalid usage time.");req(job(s,x)?.status==="In progress","Start work first.");const r=find(x.allocation.map(r=>({...r,id:r.itemId})),itemId),n=base.amount(qty);req(n>0&&n<=r.quantity-r.used,"Usage exceeds remaining allocation.");
   let next=base.movement(s,itemId,"Job usage",qty,x.id,at,x.jobId);const m=next.movements.at(-1);next=replace(next,"movements",m.id,{...m,shiftId:sh.id,visitId:vid});
@@ -95,7 +116,7 @@ function fieldFactory(base){
   let n=base.complete(s,x.jobId,v.on,summary);n=base.signOff(n,x.jobId,v.on,name,"Demo typed completion acknowledgement","");n=base.prepareMyob(n,x.jobId,at);
   return replace(n,"visits",vid,{...x,completion:{at,name,summary,signature:signature(v.signature),mode:v.signature?"Demo drawn acknowledgement":"Demo typed acknowledgement"}});}
  function defer(s,vid,reason,at){stamp(at);const x=find(s.visits,vid);requireShift(s,x);req(!x.completion&&!x.deferred&&job(s,x)?.status!=="In progress","Only pre-start visits may be deferred.");return replace(s,"visits",vid,{...x,allocation:null,deferred:{at,reason:text(reason)}});}
- function resumeVisit(s,vid,at){stamp(at);const v=find(s.visits,vid);requireShift(s,v);req(v.deferred&&!v.completion,"Only deferred visits may resume.");return replace(s,"visits",vid,{...v,deferred:null,assessment:[...v.assessment,{at,result:"Hold",reviewer:"Demo workflow",notes:"Resumed visit: review current conditions again."}]});}
+ function resumeVisit(s,vid,at){stamp(at);const v=find(s.visits,vid);requireShift(s,v);req(v.deferred&&!v.completion&&!v.variationDeclined,"Only deferred visits may resume.");if(v.variationOf)req(!pendingVariation(s,v.variationOf),"Another variation is active.");return replace(s,"visits",vid,{...v,deferred:null,assessment:[...v.assessment,{at,result:"Hold",reviewer:"Demo workflow",notes:"Resumed visit: review current conditions again."}]});}
  function closeShift(s,sid,at){stamp(at);const sh=find(s.shifts,sid);req(!sh.out&&at>=sh.in&&(!sh.breaks.length||sh.breaks.at(-1).end&&at>=sh.breaks.at(-1).end),"Close break before clocking out.");// Never force a technician to finish unsafe or unfinished work to close attendance.
   req(s.movements.filter(m=>m.shiftId===sid).every(m=>m.at>=sh.in&&m.at<=at),"Clock-out precedes recorded stock usage.");
   req(s.visits.filter(v=>v.employeeId===sh.employeeId&&v.completion&&v.completion.at>=sh.in).every(v=>v.completion.at<=at),"Clock-out precedes recorded completion.");
@@ -114,6 +135,7 @@ function fieldFactory(base){
    for(const [pid,visibility] of Object.entries(v.photoVisibility||{})){req(s.photos.some(p=>p.id===pid&&p.quoteId===v.quoteId)&&["Internal only","Quotation","Completion report","Invoice"].includes(visibility),"Invalid evidence visibility.");}
    if(v.acceptance){stamp(v.acceptance.at);text(v.acceptance.name,120);signature(v.acceptance.signature);req(v.jobId&&["Demo drawn acknowledgement","Demo typed acknowledgement"].includes(v.acceptance.mode),"Invalid acceptance.");}
    if(v.completion){stamp(v.completion.at);text(v.completion.name,120);text(v.completion.summary,1000);signature(v.completion.signature);}
+   if(v.variationOf){const parent=find(s.visits,v.variationOf);req(parent!==v&&!parent.variationOf&&parent.jobId&&parent.customerId===v.customerId&&parent.employeeId===v.employeeId&&parent.opened<=v.opened,"Invalid variation link.");text(v.variationReason,300);if(v.variationDeclined)req(v.deferred&&!v.jobId&&find(s.quotes,v.quoteId).status==="Declined","Invalid declined variation.");}
    if(v.completion)req(job(s,v)?.status==="Completed"&&job(s,v).signOff&&s.invoices.some(i=>i.jobId===v.jobId),"Incomplete visit completion.");
   }
   for(const i of s.items)req(held(s,i.id)<=base.stock(s,i.id),"Stock is reserved for another visit.");
@@ -138,7 +160,7 @@ function fieldFactory(base){
  // Guard old module shortcuts for guided records; use the guided transition instead.
  function guardJob(fn){return (s,jid,...args)=>{req(!byJob(s,jid),"Continue this job in Guided FIELD.");return fn(s,jid,...args);};}
  function guardQuote(fn){return (s,qid,...args)=>{req(!byQuote(s,qid),"Continue this quote in Guided FIELD.");return fn(s,qid,...args);};}
- return {...base,initial:()=>defaults(base.initial()),migrate:x=>defaults(base.migrate(x)),upgrade:x=>defaults(base.upgrade(x)),validate,training,saveEmployee,labourInfo,logActual,shiftOpen,shiftEvent,activeShift,openVisit,assess,photo,visiblePhotos,myobPayload,addPhoto:(s,v)=>{req(!byQuote(s,v.quoteId),"Add evidence through Guided FIELD.");return base.addPhoto(s,v);},visitQuote,present,accept,plan,held,release,start,use,finish,defer,resumeVisit,closeShift,phase,time:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);req(!v.deferred,"Visit deferred.");}return base.time(s,jid,...args);},recordJobResource:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);}return base.recordJobResource(s,jid,...args);},reserve:(s,jid,v)=>{const x=byJob(s,jid);req(!x||x.employeeId===v.technicianId,"Guided visit is assigned to another employee.");return base.reserve(s,jid,v);},advance:guardJob(base.advance),complete:guardJob(base.complete),invoice:guardJob(base.invoice),prepareMyob:(s,jid,at)=>{req(!byJob(s,jid)||byJob(s,jid).completion,"Complete the guided visit first.");return base.prepareMyob(s,jid,at);},send:guardQuote(base.send),approve:guardQuote(base.approve),revise:guardQuote(base.revise),decline:guardQuote(base.decline),saveQuote:(s,v,e="")=>{req(!e||!byQuote(s,e),"Edit this quote in Guided FIELD.");return base.saveQuote(s,v,e);},movement:(s,i,k,q,r,a,j=null)=>{req(!j||!byJob(s,j),"Record stock usage in Guided FIELD.");if(["Issue","Adjustment out","Job usage"].includes(k))req(base.stock(s,i)-held(s,i)>=base.amount(q),"Stock is reserved for guided work.");return base.movement(s,i,k,q,r,a,j);}};
+ return {...base,initial:()=>defaults(base.initial()),migrate:x=>defaults(base.migrate(x)),upgrade:x=>defaults(base.upgrade(x)),validate,training,saveEmployee,labourInfo,logActual,openVariation,declineVariation,variations,pendingVariation,shiftOpen,shiftEvent,activeShift,openVisit,assess,photo,visiblePhotos,myobPayload,addPhoto:(s,v)=>{req(!byQuote(s,v.quoteId),"Add evidence through Guided FIELD.");return base.addPhoto(s,v);},visitQuote,present,accept,plan,held,release,start,use,finish,defer,resumeVisit,closeShift,phase,time:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);req(!v.deferred,"Visit deferred.");}return base.time(s,jid,...args);},recordJobResource:(s,jid,...args)=>{const v=byJob(s,jid);if(v){requireShift(s,v);reviewed(s,v);}return base.recordJobResource(s,jid,...args);},reserve:(s,jid,v)=>{const x=byJob(s,jid);req(!x||x.employeeId===v.technicianId,"Guided visit is assigned to another employee.");return base.reserve(s,jid,v);},advance:guardJob(base.advance),complete:guardJob(base.complete),invoice:guardJob(base.invoice),prepareMyob:(s,jid,at)=>{req(!byJob(s,jid)||byJob(s,jid).completion,"Complete the guided visit first.");return base.prepareMyob(s,jid,at);},send:guardQuote(base.send),approve:guardQuote(base.approve),revise:guardQuote(base.revise),decline:guardQuote(base.decline),saveQuote:(s,v,e="")=>{req(!e||!byQuote(s,e),"Edit this quote in Guided FIELD.");return base.saveQuote(s,v,e);},movement:(s,i,k,q,r,a,j=null)=>{req(!j||!byJob(s,j),"Record stock usage in Guided FIELD.");if(["Issue","Adjustment out","Job usage"].includes(k))req(base.stock(s,i)-held(s,i)>=base.amount(q),"Stock is reserved for guided work.");return base.movement(s,i,k,q,r,a,j);}};
 }
 const NordekField=fieldFactory(typeof module!=="undefined"&&module.exports?require("./guided.js"):NordekGuided);
 if(typeof module!=="undefined")module.exports=NordekField;
