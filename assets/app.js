@@ -10,9 +10,9 @@
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(cls)e.className=cls;return e;};
  const append=(root,...items)=>{root.append(...items.filter(x=>x!==null&&x!==undefined));return root;};
  function icon(name){const i=node("img",null,"action-icon");i.src="assets/icons/actions/"+name+".svg";i.alt="";i.width=24;i.height=24;return i;}
- function button(label,fn,asset="check",cls=""){const b=node("button",null,cls);b.type="button";append(b,icon(asset),node("span",label));b.addEventListener("click",fn);return b;}
+ function button(label,fn,asset="check",cls=""){const b=node("button",null,cls);b.dataset.uatAction=label;b.type="button";append(b,icon(asset),node("span",label));b.addEventListener("click",fn);return b;}
  function link(label,route,asset="forward"){const a=node("a",null,"button-link");a.href="#"+route;return append(a,icon(asset),node("span",label));}
- function panel(title,...items){const p=node("div",null,"panel");if(title)p.append(node("h2",title));return append(p,...items);}
+ function panel(title,...items){const p=node("div",null,"panel");if(title)p.dataset.uatPanel=title;if(title)p.append(node("h2",title));return append(p,...items);}
  function msg(text,error=false){get("demo-message").textContent=text;get("demo-message").classList.toggle("error",error);}
 function testSeed(api,on,at){
  let s=api.training(api.example(api.initial(),on,at),at);
@@ -43,7 +43,7 @@ function testSeed(api,on,at){
   return true;
  }
  function form(title,fields,onSubmit,opts={}){
-  const f=node("form",null,"record-form"),grid=node("div",null,"form-grid"),controls={};
+  const f=node("form",null,"record-form"),grid=node("div",null,"form-grid"),controls={};f.dataset.uatForm=title||opts.submit||"Record form";
   const actions=node("div",null,"action-row"),feedback=node("p",null,"error");feedback.setAttribute("role","alert");
   for(const d of fields){
    const label=node("label",null,d.wide?"field-wide":""),caption=node("span",d.label+(d.required?" *":""));
@@ -850,6 +850,7 @@ function shiftSummaries(){
  }
  r.append(panel("Shift close / Admin handoff",node("p","One saved summary per closed shift. No email sent. Suggestions reach the reorder threshold after outstanding supplier orders; Admin reviews purchases."),table("Closed shifts",["Shift","Employee","Clock in","Clock out","Working minutes","Actions"],rows)));
 }
+ window.NordekUatContext=()=>({inventoryTab,simpleMode,simpleTool,legacyField:simpleLegacy,fieldPhase:state?.visits.find(v=>v.id===flowVisit)?api.phase(state,state.visits.find(v=>v.id===flowVisit)):null});
  function render(){
   customers();quotes();jobs();inventory();catalogue();invoices();executive();employees();assets();demoPanel();photos();registers();fieldFlow();shiftSummaries();
   const counts={customers:state.customers.length,quotes:state.quotes.length,jobs:state.jobs.filter(j=>j.status!=="Completed").length,invoices:state.invoices.length};
