@@ -127,7 +127,7 @@ function test(){
  f=flowForm("customerId");set(f,"customerId","C-001");set(f,"site","Fictional visit site");f.submit();eq(state().visits.length,1);
  f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Unresolved demo issue");set(f,"result","Hold");f.submit();eq(ops.phase(state(),state().visits[0]),"Safety review");eq(flowForm("description"),undefined);
  f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Fictional review recorded");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Before evidence");
- f=flowForm("caption");set(f,"caption","Before demo");set(f,"visibility","Quotation");set(f,"reference","BEFORE-1");f.submit();eq(state().visits[0].prePhotos.length,1);eq(ops.phase(state(),state().visits[0]),"Quotation");
+ f=flowForm("caption");set(f,"caption","Before demo");set(f,"visibility","Quotation");set(f,"reference","BEFORE-1");f.submit();eq(state().visits[0].prePhotos.length,1);eq(ops.phase(state(),state().visits[0]),"Quotation");eq(txt(get("ops-flow")).includes("Next step: Quotation"),true);eq(all(get("ops-flow"),n=>n.tag==="details"&&txt(n).startsWith("View / add site photos"))[0].open,false);
  f=flowForm("description");set(f,"description","Guided stock job");line=all(f,n=>n.className==="quote-line")[0];set(line,"itemId","P-001");set(line,"description","Demo material");set(line,"quantity","2");set(line,"unitPrice","100");f.submit();eq(ops.phase(state(),state().visits[0]),"Present quotation");eq(state().visits[0].prePhotos.length,0);eq(all(get("ops-flow"),n=>n.className==="customer-preview").some(n=>txt(n).includes("BEFORE-1")),true);
  click("ops-flow","Present quotation");f=flowForm("po");set(f,"name","Demo customer");set(f,"po","CPO-DEMO");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Safety review");
  f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Pre-start review completed");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Reserve materials");
@@ -136,8 +136,17 @@ function test(){
  f=flowForm("itemId");set(f,"quantity","1");f.submit();eq(ops.stock(state(),"P-001"),stockBefore-100);eq(ops.held(state(),"P-001"),100);
  f=flowForm("hours");set(f,"hours","1");set(f,"detail","Demo work done");f.submit();eq(state().jobs.at(-1).timeEntries.length,1);
  f=flowForm("caption");set(f,"stage","After");set(f,"caption","After demo");set(f,"visibility","Invoice");set(f,"reference","AFTER-1");f.submit();
- f=flowForm("reconcile");set(f,"summary","Demo complete");set(f,"name","Demo customer");set(f,"confirm","yes");set(f,"reconcile","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Completed");eq(ops.held(state(),"P-001"),0);eq(state().invoices.at(-1).myobHandoff.status,"Prepared locally");eq(ops.myobPayload(state(),state().jobs.at(-1).id).evidence.length,1);
+ f=flowForm("reconcile");set(f,"summary","Demo complete");set(f,"name","Demo customer");set(f,"confirm","yes");set(f,"reconcile","yes");f.submit();eq(ops.phase(state(),state().visits[0]),"Completed");eq(txt(get("ops-flow")).includes("Next step: Completed"),true);eq(ops.held(state(),"P-001"),0);eq(state().invoices.at(-1).myobHandoff.status,"Prepared locally");eq(ops.myobPayload(state(),state().jobs.at(-1).id).evidence.length,1);
  click("ops-flow","Clock out & prepare Admin summary");eq(state().shifts[0].summary.visits[0].customerPO,"CPO-DEMO");eq(state().shifts[0].summary.items[0].used,100);click("ops-shift-summary","View Admin summary");eq(txt(get("ops-shift-summary")).includes("CPO-DEMO"),true);eq(all(get("ops-shift-summary"),n=>n.tag==="textarea")[0].value.includes("draft – not sent"),true);
+ click("ops-flow","Load complete visit example");const training=state().fieldTraining;click("ops-flow","Clock in");
+ f=flowForm("customerId");eq(all(f,n=>n.name==="customerId")[0].value,training.customerId);f.submit();
+ f=flowForm("reviewer");set(f,"reviewer","Demo reviewer");set(f,"notes","Demo initial review");set(f,"result","Reviewed");set(f,"confirm","yes");f.submit();
+ f=flowForm("caption");set(f,"caption","Demo before");set(f,"reference","BEFORE-TRAINING");f.submit();
+ eq(txt(get("ops-flow")).includes("Next step: Quotation"),true);f=flowForm("description");
+ eq(all(f,n=>n.className==="quote-line").length,0);eq(all(f,n=>n.name==="packageId")[0].value,training.packageId);eq(all(f,n=>n.name==="measurement")[0].value,"1");
+ f.submit();eq(state().quotes.at(-1).total,15950);eq(txt(get("ops-flow")).includes("Next step: Present quotation"),true);
+ new Function("NordekField","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
+ eq(txt(get("ops-flow")).includes("Next step: Present quotation"),true);
  return count;
 }
 console.log(test()+" operations UI mocked DOM assertions passed");

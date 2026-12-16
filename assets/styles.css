@@ -145,3 +145,6 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 .flow-steps{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.flow-steps span{padding:8px 12px;border:1px solid var(--color-border);border-radius:var(--radius);color:var(--color-muted)}.flow-steps .flow-current{border-color:var(--color-brand);color:var(--color-text);font-weight:700}
 
 .signature-pad{display:grid;gap:8px;margin:16px 0}.signature-pad canvas{display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--color-border);border-radius:var(--radius);touch-action:none}.signature-pad button{justify-self:start}
+
+/* Guided FIELD: one current task, secondary tools collapsed. */
+.guided-current{scroll-margin-top:24px;outline:none}.flow-next{border-left:4px solid #00B4F5;margin:12px 0;padding:12px 16px}.flow-next h2{margin-top:0}.flow-secondary{margin:10px 0}.flow-secondary>summary{cursor:pointer;padding:12px 0;font-weight:600}.flow-secondary[open]>summary{margin-bottom:8px}.guided-current>.record-form{margin-top:16px}
