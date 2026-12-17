@@ -1,6 +1,7 @@
 "use strict";
 (() => {
- const api=NordekField, key="nordek.uat.v010.1", priorKey="nordek.uat.unused.v2", oldKey="nordek.uat.unused.v1";
+ const isUat=String(location.hostname||"").endsWith(".github.io")||new URLSearchParams(location.search||"").get("uat")==="1";
+ const api=NordekField, key=isUat?"nordek.uat.v010.1":"nordek.demo.v3", priorKey=isUat?"nordek.uat.unused.v2":"nordek.demo.v2", oldKey=isUat?"nordek.uat.unused.v1":"nordek.demo.v1";
  const get=id=>document.getElementById(id), money=v=>v==null?"Not set":new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(v/100);
  const units=v=>String(v/100), fieldMoney=v=>v==null?"":(v/100).toFixed(2);
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
@@ -10,9 +11,9 @@
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(cls)e.className=cls;return e;};
  const append=(root,...items)=>{root.append(...items.filter(x=>x!==null&&x!==undefined));return root;};
  function icon(name){const i=node("img",null,"action-icon");i.src="assets/icons/actions/"+name+".svg";i.alt="";i.width=24;i.height=24;return i;}
- function button(label,fn,asset="check",cls=""){const b=node("button",null,cls);b.dataset.uatAction=label;b.type="button";append(b,icon(asset),node("span",label));b.addEventListener("click",fn);return b;}
+ function button(label,fn,asset="check",cls=""){const b=node("button",null,cls);if(b.dataset)b.dataset.uatAction=label;b.type="button";append(b,icon(asset),node("span",label));b.addEventListener("click",fn);return b;}
  function link(label,route,asset="forward"){const a=node("a",null,"button-link");a.href="#"+route;return append(a,icon(asset),node("span",label));}
- function panel(title,...items){const p=node("div",null,"panel");if(title)p.dataset.uatPanel=title;if(title)p.append(node("h2",title));return append(p,...items);}
+ function panel(title,...items){const p=node("div",null,"panel");if(title&&p.dataset)p.dataset.uatPanel=title;if(title)p.append(node("h2",title));return append(p,...items);}
  function msg(text,error=false){get("demo-message").textContent=text;get("demo-message").classList.toggle("error",error);}
 function testSeed(api,on,at){
  let s=api.training(api.example(api.initial(),on,at),at);
@@ -32,7 +33,7 @@ function testSeed(api,on,at){
  s=api.saveQuote(s,{customerId:ids[2],description:"Workshop maintenance quotation",issued:on,lines:[{packageId:s.fieldTraining.packageId,measurement:"1"}]});q=s.quotes.at(-1).id;s=api.send(s,q,on);
  return api.validate(s);
 }
- function read(){const raw=localStorage.getItem(key);if(raw!==null)return api.validate(JSON.parse(raw));const prior=localStorage.getItem(priorKey);if(prior!==null)return api.upgrade(JSON.parse(prior));const old=localStorage.getItem(oldKey);if(old!==null)return api.migrate(JSON.parse(old));const demo=testSeed(api,today(),now());localStorage.setItem(key,JSON.stringify(demo));return demo;}
+ function read(){const raw=localStorage.getItem(key);if(raw!==null)return api.validate(JSON.parse(raw));const prior=localStorage.getItem(priorKey);if(prior!==null)return api.upgrade(JSON.parse(prior));const old=localStorage.getItem(oldKey);if(old!==null)return api.migrate(JSON.parse(old));if(!isUat)return api.initial();const demo=testSeed(api,today(),now());localStorage.setItem(key,JSON.stringify(demo));return demo;}
  function write(fn,success){
   let next;
   try{next=api.validate(fn(read()));localStorage.setItem(key,JSON.stringify(next));}
@@ -43,7 +44,7 @@ function testSeed(api,on,at){
   return true;
  }
  function form(title,fields,onSubmit,opts={}){
-  const f=node("form",null,"record-form"),grid=node("div",null,"form-grid"),controls={};f.dataset.uatForm=title||opts.submit||"Record form";
+  const f=node("form",null,"record-form"),grid=node("div",null,"form-grid"),controls={};if(f.dataset)f.dataset.uatForm=title||opts.submit||"Record form";
   const actions=node("div",null,"action-row"),feedback=node("p",null,"error");feedback.setAttribute("role","alert");
   for(const d of fields){
    const label=node("label",null,d.wide?"field-wide":""),caption=node("span",d.label+(d.required?" *":""));
@@ -553,7 +554,12 @@ function testSeed(api,on,at){
   if(write(s=>api.prepareMyob(s,jid,now()),"MYOB handoff prepared locally. Nothing sent to MYOB."))showMyob(root,jid);
  }
  function invoices(){
-  for(const id of ["hub6","field9"]){const r=section(id);r.append(table("Invoice handoff register",["Draft","Work order","Customer","Subtotal","GST","Total","Status","Actions"],newest(state.invoices).map(i=>{const j=state.jobs.find(j=>j.id===i.jobId),q=quoteFor(j);return row([i.id,j.id,q.customerSnapshot.name,money(i.subtotal),money(i.gst),money(i.total),i.myobHandoff?"Prepared locally · Not sent":"Draft only",actionGroup(button("View evidence ("+api.photosFor(state,q.id).length+")",()=>editor(r,"Linked quotation and invoice evidence",close=>append(node("div"),photoPanel(q.id,q.id+" / "+i.id),button("Close",close,"close"))),"info"),id==="hub6"?button(i.myobHandoff?"View MYOB handoff":"Send to MYOB (demo)",()=>requestMyob(r,j.id),"forward"):null)]);})),panel("MYOB billing handoff",node("p","NORDEK prepares the approved charges. The office uses Send to MYOB (demo) to prepare the handoff. No invoice is created in MYOB, no tax invoice issued and no payment posted. A future authorised API integration will replace this local action.")));}
+  for(const id of ["hub6","field9"]){const r=section(id),groups=NordekWorkspace.invoiceGroups(state);
+   r.append(table("Invoice handoff register",["Draft","Work orders","Customer","Subtotal","GST","Total","Status","Actions"],newest(groups).map(g=>{
+    const j=state.jobs.find(j=>j.id===g.rootJobId),q=quoteFor(j),linked=g.rootVisitId&&api.variations(state,g.rootVisitId).length>0;
+    if(!linked){const i=g.records[0];return row([i.id,j.id,q.customerSnapshot.name,money(i.subtotal),money(i.gst),money(i.total),i.myobHandoff?"Prepared locally · Not sent":"Draft only",actionGroup(button("View evidence ("+api.photosFor(state,q.id).length+")",()=>editor(r,"Linked quotation and invoice evidence",close=>append(node("div"),photoPanel(q.id,q.id+" / "+i.id),button("Close",close,"close"))),"info"),id==="hub6"?button(i.myobHandoff?"View MYOB handoff":"Send to MYOB (demo)",()=>requestMyob(r,j.id),"forward"):null)]);}
+    return row([g.reference||"Pending",g.records.map(i=>i.jobId).join(" / "),q.customerSnapshot.name,money(g.subtotal),money(g.gst),money(g.total),g.ready?"Ready for review · Not sent":"Awaiting linked work",actionGroup(button("View linked evidence",()=>editor(r,"Linked quotation evidence",close=>append(node("div"),...g.records.map(i=>photoPanel(quoteFor(state.jobs.find(j=>j.id===i.jobId)).id)),button("Close",close,"close"))),"info"),id==="hub6"&&g.ready?button("View customer billing draft",()=>editor(r,"Consolidated customer draft (demo)",close=>{const p=NordekWorkspace.customerInvoice(state,g.rootJobId),data=node("textarea",null,"myob-handoff-text");data.value=JSON.stringify(p,null,2);data.readOnly=true;data.rows=12;return panel("Customer billing review",node("p","NOT SENT. One draft for office review, not a tax invoice or MYOB import. Source records: "+p.sourceInvoices.join(", ")),table("Approved customer charges",["Quote","Description","Quantity","Line total"],p.lines.map(l=>row([l.quoteId,l.description,l.quantity,money(l.totalCents)]))),node("p","Subtotal "+money(p.subtotalCents)+" · GST "+money(p.gstCents)+" · Total "+money(p.totalCents)),data,button("Close",close,"close"));}),"forward"):null)]);
+   })),panel("Billing handoff",node("p","Original and variation invoices remain separate internal records. The office reviews one customer draft per original job. Nothing is transmitted to MYOB.")));}
  }
  function metrics(title,values){const grid=node("div",null,"summary-grid");for(const [label,value] of values)grid.append(append(node("div",null,"summary-card"),node("span",label),node("strong",value,"summary-value")));return panel(title,grid);}
  function executive(){
@@ -653,97 +659,234 @@ function flowDetails(label,content,open=false){const d=node("details",null,"flow
 function revealFlow(){flowFocus?.scrollIntoView({block:"start"});flowFocus?.focus?.({preventScroll:true});}
 function flowWrite(fn,message){const ok=write(fn,message);if(ok)revealFlow();return ok;}
 
-function fieldFlow(){
- if(simpleLegacy){legacyFieldFlow();return;}
+/* ===== NORDEK FIELD workspace (v1.0 redesign): one job screen, one next action ===== */
+const W=NordekWorkspace;
+let flowMode="simple",wsExplicitTechnician=false;const wsDraft={};
+const wsStatus={arrive:"Arrived",quote:"Pricing",accept:"Waiting for customer",ready:"Ready to start",work:"Working",extra:"Extra work",recheck:"Check the site",done:"Done",deferred:"On hold"};
+const workedMin=info=>info.elapsedMinutes+Math.round(info.recorded*60/100);
+const fmtMin=m=>m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min";
+const clockTime=iso=>new Date(iso).toLocaleTimeString("en-AU",{hour:"2-digit",minute:"2-digit"});
+const localHM=d=>String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+function bookingWindow(minutes){const a=new Date(),b=new Date(a.getTime()+Math.max(60,minutes||0)*60000);return {start:localHM(a),end:b.getDate()===a.getDate()?localHM(b):"23:59"};}
+function stepBtn(label,fn,aria){const b=node("button",label,"ws-stepbtn");b.type="button";b.setAttribute("aria-label",aria);b.addEventListener("click",fn);return b;}
+function big(label,fn,asset="check",cls=""){return button(label,fn,asset,"ws-big "+cls);}
+function wsInput(label,value="",placeholder=""){const wrap=node("label",null,"ws-field"),input=node("input");input.type="text";input.value=value;input.placeholder=placeholder;input.setAttribute("aria-label",label);return {wrap:append(wrap,node("span",label),input),input};}
+function toggleRow(label,on,fn){const b=node("button",null,"ws-check"+(on?" on":""));b.type="button";b.setAttribute("aria-pressed",on?"true":"false");append(b,node("span",on?"✓":"○","ws-tick"),node("span",label));b.addEventListener("click",fn);return b;}
+function cameraButton(label,onData){
+ const input=node("input");input.type="file";input.accept="image/jpeg,image/png,image/webp,image/heic,image/heif";input.setAttribute("capture","environment");input.hidden=true;
+ input.addEventListener("change",()=>{const file=input.files?.[0];if(!file)return;readEvidenceImage(file,data=>onData(data,file.name),e=>msg("Not saved: "+e,true));input.value="";});
+ return append(node("div",null,"ws-camera"),big(label,()=>input.click(),"camera","ws-photo"),input);
+}
+function wsThumbs(v){
+ const q=state.quotes.find(x=>x.id===v.quoteId),all=[...v.prePhotos,...(q?state.photos.filter(p=>p.quoteId===q.id):[])];
+ const row=node("div",null,"ws-thumbs");
+ for(const p of all){const f=node("figure",null,"ws-thumb");if(p.data){const i=node("img");i.src=p.data;i.alt=p.caption||p.stage;f.append(i);}append(f,node("figcaption",p.stage+(p.data?"":" · note")));row.append(f);}
+ return all.length?row:node("p","No photos yet.");
+}
+function savePhoto(v,stage,data,reference,visibility){
+ const running=state.jobs.find(j=>j.id===v.jobId)?.status==="In progress";
+ return flowWrite(s=>W.addPhoto(s,v.id,{stage,caption:stage+" – "+clockTime(now()),reference,data,visibility:visibility||"Internal only"},now()),stage+" photo saved to this job.");
+}
+// The shared "is it safe?" panel: three ticks, optional note, optional before photo.
+function sitePanel(v,{title,needPhoto,button:label,onGo}){
+ const d=wsDraft[v.id]||(wsDraft[v.id]={});d.checks=d.checks||[];
+ const box=panel(title,node("p","Demonstration check only. It does not replace your site induction, permits, JSA/SWMS or competent WHS assessment."));
+ W.SITE_CHECKS.forEach((c,i)=>box.append(toggleRow(c,d.checks.includes(i),()=>{d.checks=d.checks.includes(i)?d.checks.filter(x=>x!==i):[...d.checks,i];fieldFlow();})));
+ if(needPhoto){
+  box.append(node("h3","Before photo"),wsThumbs(v),cameraButton(W.hasBefore(state,v)?"Take another photo":"Take before photo",(data,name)=>savePhoto(v,"Before",data,name,d.visibility)));
+  const vis=node("select");vis.setAttribute("aria-label","Who may see this photo");for(const o of ["Internal only","Quotation","Completion report","Invoice"])vis.add(new Option(o==="Internal only"?"Internal only (default)":"Show on: "+o.toLowerCase(),o));vis.value=d.visibility||"Internal only";vis.addEventListener("change",()=>{d.visibility=vis.value;});
+  const note=wsInput("No camera? Photo note",d.photoNote||"","e.g. Old socket, cracked plate");
+  box.append(append(node("div",null,"ws-small"),node("span","Photo visibility"),vis),flowDetails("No camera? Add a note instead",append(node("div"),note.wrap,button("Save photo note",()=>{const t=note.input.value.trim();if(!t){msg("Type a short note first.",true);return;}d.photoNote="";savePhoto(v,"Before",null,t,d.visibility);},"check"))));
+ }
+ const note=wsInput("Note (optional)",d.note||"","Anything to record");note.input.addEventListener("input",()=>{d.note=note.input.value;});
+ const ok=d.checks.length===W.SITE_CHECKS.length&&(!needPhoto||W.hasBefore(state,v));
+ box.append(note.wrap,button("Reset site check",()=>{d.checks=[];d.note="";fieldFlow();},"reset"),big(label,()=>{if(!ok){msg(needPhoto&&!W.hasBefore(state,v)?"Take a before photo first.":"Tick all three checks first.",true);return;}const c=d.checks.slice(),n=d.note||"";d.checks=[];d.note="";if(onGo({checks:c,note:n,reviewer:state.employees.find(e=>e.id===v.employeeId).name})===false){d.checks=c;d.note=n;fieldFlow();}},"check",ok?"button-primary":"ws-wait"));
+ const stop=wsInput("What is wrong?","","Say what you found");
+ box.append(flowDetails("Not safe? Stop here",append(node("div"),stop.wrap,button("Stop – not safe",()=>flowWrite(s=>W.siteCheck(s,v.id,{hold:true,note:stop.input.value,reviewer:state.employees.find(e=>e.id===v.employeeId).name},now()),"Job placed on hold. Nothing can start until the site is checked again."),"close"))));
+ return box;
+}
+function quoteBuilder(v){
+ const d=wsDraft[v.id]||(wsDraft[v.id]={});d.basket=d.basket||[];
+ const box=panel(v.variationOf?"Extra work: tap what is needed":"Tap what the job needs");
+ const qty=(key,id)=>d.basket.find(b=>b[key]===id);
+ const setQty=(key,id,q)=>{d.basket=d.basket.filter(b=>b[key]!==id);if(q>0)d.basket.push({[key]:id,qty:q});fieldFlow();};
+ for(const t of W.tasks(state)){
+  const line=qty("packageId",t.id),row=node("div",null,"ws-task"+(line?" on":""));
+  append(row,append(node("div",null,"ws-task-name"),node("strong",t.name),node("span",t.priceKnown?money(t.price)+" ex GST":"Price on request")));
+  if(!t.priceKnown)row.append(node("p",t.priceProblem||"Ask Admin to configure the price.","error"));
+  else if(!line)row.append(button("Add",()=>setQty("packageId",t.id,t.base/100),"add"));
+  else append(row,append(node("div",null,"ws-step"),stepBtn("−",()=>setQty("packageId",t.id,line.qty-1),"Less of "+t.name),node("output",String(line.qty)),stepBtn("+",()=>setQty("packageId",t.id,line.qty+1),"More of "+t.name)));
+  box.append(row);
+ }
+ for(const b of d.basket.filter(b=>b.sourceId)){const e=W.extras(state).find(x=>x.id===b.sourceId);box.append(append(node("div",null,"ws-task on"),append(node("div",null,"ws-task-name"),node("strong",e.name),node("span",b.qty+" "+e.unit)),button("Remove",()=>setQty("sourceId",b.sourceId,0),"delete")));}
+ const pick=node("select");pick.setAttribute("aria-label","Another item, labour or service");pick.add(new Option("Choose an item, labour or service",""));for(const e of W.extras(state)){const o=new Option(e.name+(e.price==null?" · price not set":""),e.id);o.disabled=e.price==null;pick.add(o);}
+ const extraQty=wsInput("Quantity or hours","1");
+ box.append(flowDetails("Something else? Add an item, labour or service",append(node("div"),pick,extraQty.wrap,button("Add to quote",()=>{if(!pick.value)return;const q=Number(extraQty.input.value);if(!(q>0)){msg("Enter a quantity above zero.",true);return;}setQty("sourceId",pick.value,q);},"add")),Boolean(v.variationOf)));
+ let total=null,problem="";try{if(d.basket.length)total=W.basketTotal(state,d.basket);}catch(e){problem=e.message;}
+ const title=wsInput("Job title (customer sees this)",d.title||"","Filled in automatically");title.input.addEventListener("input",()=>{d.title=title.input.value;});
+ const names=d.basket.map(b=>b.packageId?state.packages.find(p=>p.id===b.packageId).name:W.extras(state).find(x=>x.id===b.sourceId).name);
+ box.append(title.wrap,node("p",total?"Total "+money(total.total)+" including GST ("+money(total.subtotal)+" + GST "+money(total.gst)+")":(problem||"Nothing chosen yet."),"ws-total"),
+  big(v.variationOf?"Show customer the extra price":"Show customer the price",()=>flowWrite(s=>W.quoteAndPresent(s,v.id,{description:(title.input.value||"").trim()||(v.variationOf?"Additional work: "+(v.variationReason||names[0]):names[0]||""),basket:d.basket},today()),"Quote ready for the customer."),"forward",d.basket.length?"button-primary":"ws-wait"));
+ return box;
+}
+function acceptPanel(v,q){
+ const customer=state.customers.find(c=>c.id===v.customerId),sig=signaturePad("Customer signature"),d=wsDraft[v.id]||(wsDraft[v.id]={});
+ const name=wsInput("Customer name",d.signName||customer.contact||customer.name),po=wsInput("Customer PO (if they have one)",d.po||"");
+ name.input.addEventListener("input",()=>{d.signName=name.input.value;});po.input.addEventListener("input",()=>{d.po=po.input.value;});
+ const box=panel(v.variationOf?"Customer approves the extra work":"Customer approves the quote",
+  node("p",q.description,"ws-total"),node("p",money(q.total)+" including GST","ws-total"),flowDetails("Read the full quote",customerDocument(q)),
+  button("Open print / PDF view",()=>openCustomerPrint(q),"print"),name.wrap,po.wrap,sig.element,
+  big(v.variationOf?"Customer approves extra work":"Customer approves & signs",()=>flowWrite(s=>W.approve(s,v.id,{on:today(),name:name.input.value,po:po.input.value,signature:sig.value()},now()),v.variationOf?"Extra work approved. Original quote unchanged.":"Quote approved. Work order created."),"check","button-primary"));
+ return box;
+}
+function readyPanel(v,q){
+ const box=node("div"),short=W.shortages(state,v.id),plan=v.allocation?[]:api.plan(state,v);
+ if(short.length)box.append(panel("Not enough stock",...short.map(r=>node("p",r.name+": need "+units(r.needed)+", only "+units(r.available)+" available.","error")),node("p","Starting is blocked so stock is never over-promised. Defer this job or arrange supply."),
+  form("Defer job",[{name:"reason",label:"Why can the job not start?",required:true,maxLength:300}],x=>flowWrite(s=>api.defer(s,v.id,x.reason,now()),"Job put on hold."),{submit:"Put job on hold"}).element));
+ if(plan.length)box.append(panel("Materials that will be set aside",...plan.map(r=>node("p",units(r.quantity)+" × "+state.items.find(i=>i.id===r.itemId).name))));
+ const current=W.reviewCurrent(state,v),needPhoto=!W.hasBefore(state,v),win=bookingWindow(api.labourInfo(state,v.id,now()).estimated);
+ const go=c=>flowWrite(s=>W.begin(s,v.id,{...c,on:today(),start:win.start,end:win.end},now()),"Work started. Timer is running.");
+ if(current&&!needPhoto)box.append(panel("Site check done",big("Start work",()=>go({}),"start","button-primary")));
+ else box.append(sitePanel(v,{title:"Before you start",needPhoto,button:"Start work",onGo:go}));
+ return box;
+}
+function workPanel(v,j){
+ const info=api.labourInfo(state,v.id,now()),running=info.running,rows=W.materials(state,v.id);
+ const clock=node("p",fmtMin(workedMin(info)),"ws-clock");
+ if(running&&typeof window.setInterval==="function")wsTick=window.setInterval(()=>{try{clock.textContent=fmtMin(workedMin(api.labourInfo(state,v.id,now())));}catch{}},20000);
+ const box=panel(running?"Working – timer running":"Paused",clock,
+  node("p","Quoted "+(info.estimated?fmtMin(info.estimated):"no estimate")+(info.reserved?" · booked "+fmtMin(info.reserved):"")),
+  ...(rows.length?[node("p",rows.map(r=>units(r.planned)+" × "+r.name).join(", "),"ws-small")]:[]));
+ box.append(running?big("Finish job",()=>{wsDraft[v.id].finishing=true;fieldFlow();},"check","button-primary"):big("Resume work",()=>flowWrite(s=>W.resume(s,v.id,today(),now()),"Timer running."),"start","button-primary"));
+ if(!running)box.append(big("Finish job",()=>{wsDraft[v.id].finishing=true;fieldFlow();},"check"));
+ return box;
+}
+function finishPanel(v,q){
+ const d=wsDraft[v.id],customer=state.customers.find(c=>c.id===v.customerId),sig=signaturePad("Customer completion signature"),info=api.labourInfo(state,v.id,now());
+ d.used=d.used||{};
+ const box=panel("Finish the job",node("p","Check it, then the customer signs. Time, stock and the invoice are done for you."));
+ box.append(node("p","Time worked: "+fmtMin(workedMin(info))+" (from the timer)","ws-total"));
+ const manual=wsInput("Only if the timer was wrong: hours worked",d.manualHours||"");manual.input.addEventListener("input",()=>{d.manualHours=manual.input.value;});
+ const needHours=info.pendingHours===0&&info.recorded===0;
+ box.append(flowDetails(needHours?"Enter the time worked (timer is under a minute)":"Fix the time",manual.wrap,needHours));
+ box.append(node("h3","Materials used"),node("p","Confirm the actual quantities below. Adjust anything different from the plan. Unused items go back to stock automatically.","ws-small"));
+ for(const r of W.materials(state,v.id)){
+  const left=r.planned-r.used;if(left<=0&&r.used>0){box.append(node("p",units(r.used)+" × "+r.name+" (recorded)"));continue;}
+  const cur=d.used[r.itemId]===undefined?r.planned:Math.round(Number(d.used[r.itemId])*100),set=n=>{d.used[r.itemId]=units(Math.max(r.used,Math.min(r.planned,n)));d.materialsConfirmed=false;fieldFlow();};
+  box.append(append(node("div",null,"ws-task"+(cur===r.planned?"":" on")),append(node("div",null,"ws-task-name"),node("strong",r.name),node("span","Planned "+units(r.planned)+" "+r.unit)),append(node("div",null,"ws-step"),stepBtn("−",()=>set(cur-100),"Less "+r.name+" used"),node("output",units(cur)),stepBtn("+",()=>set(cur+100),"More "+r.name+" used"))));
+ }
+ if(W.materials(state,v.id).length)box.append(toggleRow("I confirm the actual materials used",Boolean(d.materialsConfirmed),()=>{d.materialsConfirmed=!d.materialsConfirmed;fieldFlow();}));
+ box.append(node("p","Used something extra? Use Add work so the customer approves the price.","ws-small"),node("h3","After photo"),wsThumbs(v),
+  cameraButton(W.hasAfter(state,v)?"Take another after photo":"Take after photo",(data,nm)=>savePhoto(v,"After",data,nm,"Completion report")));
+ {const an=wsInput("No camera? After photo note","","e.g. New socket fitted");box.append(flowDetails("No camera? Add a note instead",append(node("div"),an.wrap,button("Save after photo note",()=>{const t=an.input.value.trim();if(!t){msg("Type a short note first.",true);return;}savePhoto(v,"After",null,t,"Completion report");},"check"))));}
+ const note=wsInput("Note for the report (optional)",d.summary||"");note.input.addEventListener("input",()=>{d.summary=note.input.value;});
+ const name=wsInput("Customer name",d.finishName||customer.contact||customer.name);name.input.addEventListener("input",()=>{d.finishName=name.input.value;});
+ box.append(note.wrap,name.wrap,sig.element,big("Complete job",()=>{
+  if(!W.hasAfter(state,v)){msg("Take an after photo first.",true);return;}
+  flowWrite(s=>W.finishJob(s,v.id,{on:today(),name:name.input.value,summary:note.input.value,used:d.used,materialsConfirmed:d.materialsConfirmed===true,manualHours:manual.input.value||d.manualHours,signature:sig.value()},now()),"Job complete. Invoice details prepared for Admin (demo – nothing sent).");
+ },"check",W.hasAfter(state,v)?"button-primary":"ws-wait"),button("Not yet – back to work",()=>{d.finishing=false;fieldFlow();},"back"));
+ return box;
+}
+function extraPanel(v){
+ const d=wsDraft[v.id]||(wsDraft[v.id]={}),reason=wsInput("What did you find?",d.reason||"","e.g. Damaged wiring behind the socket");reason.input.addEventListener("input",()=>{d.reason=reason.input.value;});
+ const box=panel("Add extra work",node("p","Work pauses. The customer approves the extra price separately. Your original quote does not change."));
+ const chips=node("div",null,"ws-chips");for(const c of ["Damaged wiring","More materials needed","Customer asked for more","Other"])chips.append(button(c,()=>{d.reason=c;reason.input.value=c;},"add"));
+ append(box,chips,reason.wrap,big("Raise extra work",()=>{if(flowWrite(s=>W.addExtra(s,v.id,reason.input.value,now()),"Extra work started. Check the site first.")){d.extraOpen=false;flowVisit=state.visits.at(-1).id;fieldFlow();}},"forward","button-primary"),button("Cancel",()=>{d.extraOpen=false;fieldFlow();},"close"));
+ return box;
+}
+function jobBar(v,act,j){
+ const d=wsDraft[v.id]||(wsDraft[v.id]={}),bar=node("div",null,"ws-bar"),working=j?.status==="In progress"&&!v.completion;
+ bar.setAttribute("role","toolbar");bar.setAttribute("aria-label","Job tools");
+ if(!v.completion&&!v.deferred){
+  const stage=working?"Progress":"Before",cam=node("input");cam.type="file";cam.accept="image/jpeg,image/png,image/webp,image/heic,image/heif";cam.setAttribute("capture","environment");cam.hidden=true;
+  cam.addEventListener("change",()=>{const f=cam.files?.[0];if(f)readEvidenceImage(f,data=>savePhoto(v,stage,data,f.name,"Internal only"),e=>msg("Not saved: "+e,true));cam.value="";});
+  bar.append(button("Photo",()=>cam.click(),"camera","ws-bar-btn"),cam);
+  if(working)bar.append(button("Add work",()=>{d.extraOpen=true;d.finishing=false;fieldFlow();},"add","ws-bar-btn"));
+  if(working)bar.append(button(v.timer?.running?"Pause":"Resume",()=>flowWrite(s=>v.timer?.running?W.pause(s,v.id,now()):W.resume(s,v.id,today(),now()),v.timer?.running?"Paused.":"Timer running."),v.timer?.running?"close":"start","ws-bar-btn"),
+   button("Finish",()=>{d.finishing=true;d.extraOpen=false;fieldFlow();},"check","ws-bar-btn"));
+ }
+ return bar;
+}
+function stopWorkPanel(v){
+ const stop=wsInput("What is wrong?","","Say what you found");
+ return flowDetails("Conditions changed? Stop work",append(node("div"),stop.wrap,button("Stop work – not safe",()=>flowWrite(s=>W.stopWork(s,v.id,{note:stop.input.value||"Conditions changed",reviewer:state.employees.find(e=>e.id===v.employeeId).name},now()),"Work stopped and timer paused. Check the site again to continue."),"close")));
+}
+function shiftBar(sh,onBreak){
+ const e=state.employees.find(x=>x.id===flowEmployee);
+ return panel(null,append(node("div",null,"ws-shift"),append(node("div"),node("strong",e.name),node("span"," · on shift since "+clockTime(sh.in)+(onBreak?" · ON BREAK":""))),
+  actionGroup(button(onBreak?"End break":"Break",()=>flowWrite(s=>api.shiftEvent(s,sh.id,onBreak?"Resume":"Break",now()),onBreak?"Break ended.":"Break started. Timers paused."),"check"),
+  button("End shift",()=>flowWrite(s=>api.closeShift(s,sh.id,now()),"Shift ended. Admin report prepared locally; not emailed."),"check"))));
+}
+function shiftReport(){
+ const last=[...state.shifts].reverse().find(x=>x.employeeId===flowEmployee&&x.out&&x.summary);if(!last)return null;
+ const s=last.summary;
+ return panel("Last shift report (for Admin)",node("p",clockTime(last.in)+" – "+clockTime(last.out)+" · "+fmtMin(s.minutes)+" working"),node("p",s.visits.length+" job(s) completed, "+s.openVisits.length+" unfinished."),
+  ...s.items.map(i=>node("p",i.name+": used "+units(i.used)+(i.suggested>0?" · suggest ordering "+units(i.suggested):""))),node("p","Prepared locally. Not emailed."));
+}
+let wsTick=null;
+function fieldWorkspace(){
+ if(wsTick&&window.clearInterval){window.clearInterval(wsTick);wsTick=null;}
  const r=section("flow");flowFocus=r;
- const open=state.shifts.filter(s=>!s.out);
- if(!flowEmployee&&open.length===1)flowEmployee=open[0].employeeId;
- const sh=api.activeShift(state,flowEmployee),emp=state.employees.find(e=>e.id===flowEmployee);
- const act=(fn,message)=>flowWrite(fn,message);
- const go=(id,tool="")=>{flowVisit=id;simpleMode="job";simpleTool=tool;fieldFlow();revealFlow();};
- const day=()=>{simpleMode="day";simpleTool="";flowVisit="list";fieldFlow();revealFlow();};
- const top=panel("",append(node("div",null,"simple-top"),node("strong","NORDEK FIELD"),node("span",sh?"On shift · "+emp.name:"Off shift")));
- r.append(top);
- if(!sh||simpleMode==="day"){
-  const selector=node("select");selector.setAttribute("aria-label","Guided FIELD technician");selector.add(new Option("Choose technician",""));
-  for(const e of state.employees.filter(e=>e.status==="Active"))selector.add(new Option(e.name,e.id));selector.value=flowEmployee;
-  selector.addEventListener("change",()=>{flowEmployee=selector.value;day();});
-  const setup=panel("My day",selector);
-  if(!state.fieldTraining)setup.append(button("Load complete visit example",()=>{if(act(s=>api.training(s,now()),"Training records ready.")){flowEmployee=state.fieldTraining.employeeId;day();}},"add"));
-  if(!state.exampleLoaded)setup.append(button("Load assigned-job example",()=>{if(act(s=>api.example(s,today(),now()),"Assigned example ready.")){flowEmployee=state.employees.at(-1).id;day();}},"add"));
-  r.append(setup);
-  if(!emp)return;
-  if(!sh){r.append(panel("",button("Start shift",()=>act(s=>api.shiftOpen(s,flowEmployee,now()),"Shift started."),"start","button-primary")));return;}
-  const onBreak=sh.breaks.length&&!sh.breaks.at(-1).end;
-  r.append(panel("Shift",actionGroup(button(onBreak?"End break":"Break",()=>act(s=>api.shiftEvent(s,sh.id,onBreak?"Resume":"Break",now()),"Shift updated."),"pause"),button("Clock out",()=>act(s=>api.closeShift(s,sh.id,now()),"Admin summary prepared locally; not emailed."),"stop"))));
-  if(onBreak)return;
-  const visits=state.visits.filter(v=>v.employeeId===flowEmployee&&!v.variationOf);
-  const list=panel("Today's jobs");
-  for(const v of newest(visits)){const c=state.customers.find(c=>c.id===v.customerId),p=api.pendingVariation(state,v.id);list.append(button(c.name+" · "+(v.completion?"Completed":v.deferred?"Deferred":"Continue job"),()=>go(p?.id||v.id),"forward"));}
-  for(const j of state.jobs.filter(j=>j.technicianId===flowEmployee&&j.status==="Scheduled"&&!state.visits.some(v=>v.jobId===j.id))){
-   const q=quoteFor(j);list.append(button(q.customerSnapshot.name+" · "+q.description,()=>{if(act(s=>api.openVisit(s,{employeeId:flowEmployee,jobId:j.id},now()),"Assigned visit opened."))go(state.visits.at(-1).id);},"forward"));
-  }
-  r.append(list, panel("New site visit",form("",[{name:"customerId",label:"Customer",type:"select",required:true,options:[["","Select customer"],...state.customers.map(c=>[c.id,c.name])],value:state.fieldTraining?.employeeId===flowEmployee?state.fieldTraining.customerId:""},{name:"site",label:"Site (optional)",maxLength:500}],x=>{if(act(s=>api.openVisit(s,{...x,employeeId:flowEmployee},now()),"Visit opened."))go(state.visits.at(-1).id);},{submit:"New quotation"}).element));
-  r.append(button("Legacy workflow / recovery",()=>{simpleLegacy=true;legacyFieldFlow();},"settings"));return;
+ const classic=button("Use classic step-by-step view",()=>{flowMode="classic";fieldFlow();},"forward","ws-link");
+ if(!flowEmployee&&!wsExplicitTechnician){const act=state.employees.filter(e=>e.status==="Active"),open=state.shifts.filter(s=>!s.out);if(open.length===1)flowEmployee=open[0].employeeId;else if(act.length===1)flowEmployee=act[0].id;}
+ const sh=api.activeShift(state,flowEmployee);
+ if(!sh){
+  const pick=node("select");pick.setAttribute("aria-label","Guided FIELD technician");pick.add(new Option("Who are you?",""));for(const e of state.employees.filter(e=>e.status==="Active"))pick.add(new Option(e.name,e.id));pick.value=flowEmployee;
+  pick.addEventListener("change",()=>{wsExplicitTechnician=true;flowEmployee=pick.value;flowVisit="";fieldFlow();});
+  r.append(panel("FIELD",node("p","Pick your name, then start your shift. Everything else follows."),pick,flowEmployee?big("Start shift",()=>flowWrite(s=>api.shiftOpen(s,flowEmployee,now()),"Shift started."),"start","button-primary"):null));
+  if(flowEmployee)r.append(shiftReport());
+  if(!state.fieldTraining)r.append(panel("Try it with fictional data",node("p","Adds a training customer, technician, 20 terminals and a $145 ex GST service that uses five."),button("Load complete visit example",()=>{if(flowWrite(s=>api.training(s,now()),"Training example loaded.")){flowEmployee=state.fieldTraining.employeeId;fieldFlow();}},"add")));
+  if(!state.exampleLoaded)r.append(button("Load training records",()=>{if(flowWrite(s=>api.example(s,today(),now()),"Training records loaded.")){flowEmployee=state.employees.at(-1).id;fieldFlow();}},"add"));
+  r.append(classic);return;
  }
- let v=state.visits.find(x=>x.id===flowVisit);
- if(!v){day();return;}
- const parent=v.variationOf?state.visits.find(x=>x.id===v.variationOf):null,pending=api.pendingVariation(state,v.id);
- if(pending){flowVisit=pending.id;fieldFlow();return;}
- const q=state.quotes.find(x=>x.id===v.quoteId),j=state.jobs.find(x=>x.id===v.jobId),phase=api.phase(state,v);
- const c=state.customers.find(x=>x.id===v.customerId);
- const card=panel(c.name,node("p",v.site+" · "+(parent?"Additional work":q?.description||"Site visit")),button("My day",day,"back"));
- card.className+=" simple-job";r.append(card);flowFocus=card;
- const siblings=parent?api.variations(state,parent.id):api.variations(state,v.id);
- const root=parent||v,approved=[root,...siblings].filter(x=>x.jobId);
- const total=approved.reduce((n,x)=>n+state.quotes.find(q=>q.id===x.quoteId).total,0);
- if(approved.length)card.append(panel("Approved work",...approved.map(x=>{const q=state.quotes.find(q=>q.id===x.quoteId);return append(node("div",null,"simple-line"),node("strong",q.description),node("span",money(q.total)));}),append(node("div",null,"simple-line"),node("strong","Approved customer total"),node("strong",money(total)))));
- if(v.completion){card.append(panel("Job completed",node("p","Invoice handoff prepared locally. "+(siblings.length?"Linked drafts remain separate in this candidate.":"Nothing sent to MYOB.")),button(parent?"Return to original job":"Back to today",()=>parent?go(parent.id):day(),"forward","button-primary")));return;}
- if(v.deferred){card.append(panel("Deferred",node("p",v.deferred.reason),v.variationDeclined?null:button("Resume visit",()=>act(s=>api.resumeVisit(s,v.id,now()),"Review current conditions."),"start"),parent?button("Return to original job",()=>go(parent.id),"back"):null));return;}
- function safetyForm(){return form("Safety review",[{name:"reviewer",label:"Responsible reviewer",required:true,value:emp.name,maxLength:120},{name:"notes",label:"Applicable hazards, controls and requirements",type:"textarea",required:true,wide:true,maxLength:1000},{name:"result",label:"Outcome",type:"select",options:[["Hold","Unresolved issue / hold"],["Reviewed","Requirements reviewed"]],value:"Hold"},{name:"confirm",label:"Confirm applicable requirements reviewed",type:"select",options:[["no","Not confirmed"],["yes","Confirmed (demo)"]]}],x=>{simpleTool="";act(s=>api.assess(s,v.id,x,now()),"Review recorded.");},{submit:"Save safety review"}).element;}
- function photoForm(stage){
-  const preview=node("div",null,"camera-preview");
-  const f=form("Photo / evidence",[{name:"stage",label:"Stage",type:"select",options:(j?.status==="In progress"?["Before","Progress","After"]:["Before"]).map(x=>[x,x]),value:stage},{name:"caption",label:"Caption",required:true,maxLength:300},{name:"visibility",label:"Share evidence",type:"select",options:[["Internal only","Internal only"],...(!q||q.status==="Draft"?[["Quotation","Quotation"]]:[]),["Completion report","Completion report"],["Invoice","Invoice"]],value:"Internal only"},{name:"reference",label:"Reference (optional with photo)",maxLength:200},{name:"camera",label:"Camera / device",type:"file",accept:"image/*",capture:"environment"}],x=>{
-   const save=data=>{const previous=simpleTool;simpleTool=previous==="finish-photo"?"finish":"";if(!act(s=>api.photo(s,v.id,{...x,data,reference:x.reference||x.camera?.name||""},now()),"Evidence saved."))simpleTool=previous;};
-   if(!x.camera)save(null);else readEvidenceImage(x.camera,data=>{const img=node("img");img.src=data;img.alt=x.caption;preview.replaceChildren(img,button("Save photo",()=>save(data),"save","button-primary"));},e=>msg("Not saved: "+e,true));
-  },{submit:"Save evidence",extra:controls=>append(node("div"),button("Open camera",()=>controls.camera.click(),"camera"),preview)});return f.element;
+ const onBreak=sh.breaks.length&&!sh.breaks.at(-1).end;
+ r.append(shiftBar(sh,onBreak),button("Switch technician",()=>{wsExplicitTechnician=true;flowEmployee="";flowVisit="list";for(const k of Object.keys(wsDraft))delete wsDraft[k];fieldFlow();},"user-profile"));
+ if(onBreak){r.append(panel("On break",node("p","Timers are paused. Tap End break to carry on."),big("End break",()=>flowWrite(s=>api.shiftEvent(s,sh.id,"Resume",now()),"Break ended."),"start","button-primary")));return;}
+ const mine=W.todayJobs(state,flowEmployee);
+ if(!flowVisit){const avail=mine.open;if(avail.length===1&&!mine.assigned.length&&!mine.deferred.length)flowVisit=api.pendingVariation(state,avail[0].id)?.id||avail[0].id;}
+ const v=state.visits.find(x=>x.id===flowVisit&&x.employeeId===flowEmployee);
+ if(!v){
+  const home=node("div");
+  if(mine.assigned.length)home.append(panel("Assigned to you",...mine.assigned.map(j=>big("Arrived: "+j.id+" · "+quoteFor(j).description,()=>{if(flowWrite(s=>api.openVisit(s,{employeeId:flowEmployee,jobId:j.id},now()),"Job opened.")){flowVisit=state.visits.at(-1).id;fieldFlow();}},"forward"))));
+  if(mine.open.length)home.append(panel("Carry on",...mine.open.map(x=>big(state.customers.find(c=>c.id===x.customerId).name+" · "+wsStatus[W.nextAction(state,x.id).key],()=>{flowVisit=api.pendingVariation(state,x.id)?.id||x.id;fieldFlow();},"forward"))));
+  if(mine.deferred.length)home.append(panel("On hold",...mine.deferred.map(x=>big(state.customers.find(c=>c.id===x.customerId).name+" · "+x.deferred.reason,()=>{flowVisit=x.id;fieldFlow();},"forward"))));
+  const cust=node("select");cust.setAttribute("aria-label","Customer");cust.add(new Option("Choose customer",""));for(const c of state.customers)cust.add(new Option(c.name,c.id));cust.value=state.fieldTraining?.customerId||"";
+  home.append(panel("New job at a customer",cust,big("Arrived – new job",()=>{if(!cust.value){msg("Choose the customer first.",true);return;}if(flowWrite(s=>api.openVisit(s,{employeeId:flowEmployee,customerId:cust.value},now()),"Job opened.")){flowVisit=state.visits.at(-1).id;fieldFlow();}},"add","button-primary")));
+  if(mine.done.length)home.append(flowDetails("Finished today ("+mine.done.length+")",append(node("div"),...mine.done.map(x=>node("p",state.customers.find(c=>c.id===x.customerId).name+" · "+(state.invoices.find(i=>i.jobId===x.jobId)?money(state.invoices.find(i=>i.jobId===x.jobId).total)+" invoice ready":"done"))))));
+  r.append(home,classic);return;
  }
- function tools(){const bar=node("div",null,"simple-tools");bar.append(button("Photo",()=>go(v.id,"photo"),"camera"),!parent?button("Add work",()=>go(v.id,"extra"),"add"):button("Original job",()=>go(parent.id),"back"),button(v.timer?.running?"Pause":"Resume",()=>act(s=>v.timer?.running?api.pauseTimer(s,v.id,now()):api.resumeTimer(s,v.id,today(),now()),"Timer updated."),v.timer?.running?"pause":"start"),button("Safety / hold",()=>go(v.id,"safety"),"warning"));r.append(bar);}
- if(phase==="Safety review"||simpleTool==="safety"){card.append(safetyForm());return;}
- if(phase==="Before evidence"){card.append(photoForm("Before"));return;}
- if(phase==="Quotation"){
-  const packages=state.packages.filter(p=>!state.packages.some(n=>n.code===p.code&&n.version>p.version));
-  const chosen=new Map(),lines=node("div"),totalLabel=node("p","Select work");
-  function refresh(){lines.replaceChildren();let subtotal=0;for(const [id,qty] of chosen){const p=packages.find(x=>x.id===id);try{const estimate=api.previewPackage(state,id,qty);subtotal+=estimate.sale;lines.append(append(node("div",null,"simple-line"),node("strong",p.name),node("span",qty+" "+p.unit+" · "+money(estimate.sale)),button("Remove",()=>{chosen.delete(id);refresh();},"delete")));}catch(e){lines.append(node("p",e.message,"error"));}}
-   totalLabel.textContent="Total incl GST "+money(api.sums([{total:subtotal}]).total);}
-  const pick=form("Select work",[{name:"packageId",label:"Standard task / package",type:"select",required:true,options:[["","Select work"],...packages.map(p=>[p.id,p.name])]},{name:"measurement",label:"Quantity",type:"number",min:"0.01",value:"1",required:true}],x=>{chosen.set(x.packageId,x.measurement);refresh();},{submit:"Add task"}).element;
-  if(!parent&&state.fieldTraining?.customerId===v.customerId){chosen.set(state.fieldTraining.packageId,"1");refresh();}
-  card.append(pick,lines,totalLabel,button("Review price",()=>{if(!chosen.size){msg("Not saved: Select work first.",true);return;}act(s=>api.visitQuote(s,v.id,{customerId:v.customerId,description:[...chosen.keys()].map(id=>packages.find(p=>p.id===id).name).join(" + ").slice(0,200),issued:today(),lines:[...chosen].map(([packageId,measurement])=>({packageId,measurement}))}),"Quotation saved.");},"forward","button-primary"),flowDetails("Manual / individual items",quoteForm(null,()=>{},"normal",v)));return;
+ const q=state.quotes.find(x=>x.id===v.quoteId),j=state.jobs.find(x=>x.id===v.jobId),act=W.nextAction(state,v.id),parent=v.variationOf?state.visits.find(x=>x.id===v.variationOf):null,d=wsDraft[v.id]||(wsDraft[v.id]={});
+ const cust=state.customers.find(c=>c.id===v.customerId);
+ const head=panel(null,append(node("div",null,"ws-head"),button("‹ Jobs",()=>{delete wsDraft[v.id];flowVisit="list";fieldFlow();},"back"),append(node("div"),node("h2",cust.name),node("p",[v.site,[v.quoteId,v.jobId].filter(Boolean).join(" / ")].filter(Boolean).join(" · "))),node("strong",(parent?"EXTRA · ":"")+wsStatus[act.key],"ws-status")));
+ head.className+=" guided-current";head.setAttribute("tabindex","-1");flowFocus=head;r.append(head);
+ if(parent)r.append(panel(null,node("p","Extra work on "+parent.quoteId+": "+v.variationReason),button("Back to original job",()=>{flowVisit=parent.id;fieldFlow();},"back")));
+ const card=node("div",null,"ws-card");r.append(card);
+ if(!((d.extraOpen||d.finishing)&&act.key==="work"))card.append(node("h2",act.title,"ws-next"),node("p",act.hint,"ws-hint"));
+ if(d.extraOpen&&act.key==="work")card.append(extraPanel(v));
+ else if(d.finishing&&act.key==="work")card.append(finishPanel(v,q));
+ else if(act.key==="arrive")card.append(sitePanel(v,{title:"Check the site",needPhoto:true,button:"Site is safe – continue",onGo:c=>flowWrite(s=>W.siteCheck(s,v.id,c,now()),"Site checked.")}));
+ else if(act.key==="quote")card.append(quoteBuilder(v));
+ else if(act.key==="accept")card.append(acceptPanel(v,q));
+ else if(act.key==="ready")card.append(readyPanel(v,q));
+ else if(act.key==="work"){card.append(workPanel(v,j),stopWorkPanel(v));if(!v.variationOf&&api.variations(state,v.id).length)card.append(node("p","Extra work approved on this job: "+api.variations(state,v.id).filter(x=>x.completion).length+" of "+api.variations(state,v.id).length,"ws-small"));}
+ else if(act.key==="recheck")card.append(sitePanel(v,{title:"Conditions changed – check again",needPhoto:false,button:"Safe – carry on",onGo:c=>flowWrite(s=>W.recheck(s,v.id,{...c,on:today()},now()),"Site rechecked. Timer running.")}));
+ else if(act.key==="extra"){const p=api.pendingVariation(state,v.id);card.append(panel("Extra work is open",node("p","Finish the extra work, then you return here."),big("Go to the extra work",()=>{flowVisit=p.id;fieldFlow();},"forward","button-primary")));}
+ else if(act.key==="deferred")card.append(panel("On hold",node("p",v.deferred.reason),big("Resume job",()=>flowWrite(s=>api.resumeVisit(s,v.id,now()),"Job resumed."),"start","button-primary")));
+ else if(act.key==="done"){
+  const group=W.invoiceGroups(state).find(g=>g.records.some(i=>i.jobId===v.jobId));
+  card.append(panel("Job complete ✓",node("p",group?(group.ready?money(group.total)+" including GST. Combined customer draft ready for Admin (demo only, nothing sent).":"Work recorded. Customer billing waits for the original job and approved variations to finish."):"Completed."),
+   parent?big("Back to original job",()=>{flowVisit=parent.id;fieldFlow();},"back","button-primary"):big("Back to jobs",()=>{flowVisit="list";fieldFlow();},"back","button-primary")));
+  if(q)card.append(flowDetails("Photos",wsThumbs(v)));
  }
- if(phase==="Present quotation"){card.append(customerDocument(q),button("Present quotation",()=>act(s=>api.present(s,v.id,today()),"Ready for customer acceptance."),"forward","button-primary"));return;}
- if(phase==="Customer acceptance"){
-  const sig=signaturePad("Customer signature");card.append(customerDocument(q),form("",[{name:"name",label:"Customer name",required:true,maxLength:120},{name:"po",label:"PO reference (optional)",maxLength:120},{name:"confirm",label:"Accept displayed scope and price?",type:"select",options:[["no","Not accepted"],["yes","Accept (demo)"]]}],x=>act(s=>api.accept(s,v.id,{...x,on:today(),signature:sig.value()},now()),"Customer approval recorded."),{submit:"Accept quotation",extra:()=>sig.element}).element);
-  if(parent)card.append(flowDetails("Decline additional work",form("",[{name:"reason",label:"Reason",required:true}],x=>act(s=>api.declineVariation(s,v.id,{...x,on:today()},now()),"Additional work declined."),{submit:"Decline"}).element));return;
- }
- if(phase==="Reserve materials"||phase==="Start work"){
-  const d=new Date(),minutes=d.getHours()*60+d.getMinutes(),end=Math.min(1439,minutes+Math.max(15,api.suggestedMinutes(q))),clock=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
-  card.append(panel("Ready to start",node("p","Stock reservation and booking are checked automatically."),form("",[{name:"start",label:"Booking start",type:"time",value:j.booking?.start||clock(minutes),required:true},{name:"end",label:"Booking finish",type:"time",value:j.booking?.end||clock(end),required:true}],x=>act(s=>api.beginSimple(s,v.id,{...x,on:today()},now()),"Work started."),{submit:"Start work"}).element),flowDetails("Defer / arrange supply",form("",[{name:"reason",label:"Reason",required:true}],x=>act(s=>api.defer(s,v.id,x.reason,now()),"Deferred."),{submit:"Defer"}).element));return;
- }
- if(phase==="Work and completion"){
-  const info=api.labourInfo(state,v.id,now());
-  if(simpleTool==="photo"||simpleTool==="finish-photo")card.append(photoForm(simpleTool==="finish-photo"?"After":"Progress"),button("Back",()=>go(v.id,simpleTool==="finish-photo"?"finish":""),"back"));
-  else if(simpleTool==="extra"){card.append(form("Additional work",[{name:"reason",label:"What extra work is needed?",required:true,maxLength:300}],x=>{if(act(s=>api.openVariation(s,v.id,x.reason,now()),"Original work paused."))go(state.visits.at(-1).id);},{submit:"Quote extra work"}).element,button("Cancel",()=>go(v.id),"close"));}
-  else if(simpleTool==="finish"){
-   const sig=signaturePad("Customer completion signature"),fields=v.allocation.map(x=>({name:"qty-"+x.itemId,label:state.items.find(i=>i.id===x.itemId).name+" · planned "+units(x.quantity),type:"number",min:units(x.used),max:units(x.quantity),value:units(x.quantity),required:true}));
-   const after=api.photosFor(state,v.quoteId).some(p=>p.stage==="After");
-   card.append(panel("Finish job",node("p","Recorded labour: "+units(info.recorded)+" h + "+info.elapsedMinutes+" min unconfirmed"),after?node("p","After evidence recorded."):button("Take after photo",()=>go(v.id,"finish-photo"),"camera"),form("",[...fields,{name:"summary",label:"Completed work / exceptions",value:q.description,required:true,maxLength:1000},{name:"name",label:"Customer name",value:v.acceptance?.name||"",required:true,maxLength:120},{name:"reconcile",label:"Actual materials confirmed?",type:"select",options:[["no","Review quantities"],["yes","Confirmed"]]},{name:"confirm",label:"Customer acknowledges completion?",type:"select",options:[["no","Not confirmed"],["yes","Confirmed (demo)"]]}],x=>act(s=>api.finishSimple(s,v.id,{...x,on:today(),quantities:Object.fromEntries(v.allocation.map(r=>[r.itemId,x["qty-"+r.itemId]])),signature:sig.value()},now()),"Job completed. Local invoice draft ready."),{submit:"Done",extra:()=>sig.element}).element,flowDetails("Correct actual time",form("",[{name:"hours",label:"Actual hours",type:"number",min:"0.01",required:true},{name:"confirm",label:"Confirm actual time",type:"select",options:[["no","Review"],["yes","Confirmed"]]}],x=>act(s=>api.logActual(s,v.id,{...x,on:today(),detail:q.description},now()),"Actual labour saved."),{submit:"Record correction"}).element),button("Return to work",()=>go(v.id),"back")));
-  }else card.append(panel("Work in progress",node("p",(info.running?"Timer running":"Timer paused")+" · "+info.elapsedMinutes+" min"),button("Finish job",()=>go(v.id,"finish"),"check","button-primary")));
-  card.append(photoPanel(q.id));tools();
- }
+ if(!v.completion&&!v.deferred&&j?.status!=="In progress"){const reason=wsInput("Reason for putting this visit on hold",d.holdReason||"");reason.input.addEventListener("input",()=>{d.holdReason=reason.input.value;});r.append(flowDetails("Cancel / put visit on hold",append(node("div"),node("p","Saved records are kept. Unfinished checks and draft entries are cleared; approved work is not cancelled."),reason.wrap,button("Put visit on hold",()=>{if(flowWrite(s=>api.defer(s,v.id,reason.input.value,now()),"Visit on hold.")){delete wsDraft[v.id];flowVisit="list";fieldFlow();}},"close"))));}
+ if(j?.status==="In progress"&&!v.completion&&act.key!=="extra")r.append(jobBar(v,act,j));
+ r.append(classic);
 }
 
-function legacyFieldFlow(){
+function fieldFlow(){if(flowMode==="classic")fieldFlowClassic();else fieldWorkspace();}
+function fieldFlowClassic(){
  const r=section("flow");flowFocus=r;
+ r.append(button("Back to the simple job workspace",()=>{flowMode="simple";fieldFlow();},"back"));
  if(!flowEmployee){const open=state.shifts.filter(s=>!s.out);if(open.length===1)flowEmployee=open[0].employeeId;}
  const sh=api.activeShift(state,flowEmployee);
  const employee=node("select");employee.setAttribute("aria-label","Guided FIELD technician");
@@ -850,7 +993,7 @@ function shiftSummaries(){
  }
  r.append(panel("Shift close / Admin handoff",node("p","One saved summary per closed shift. No email sent. Suggestions reach the reorder threshold after outstanding supplier orders; Admin reviews purchases."),table("Closed shifts",["Shift","Employee","Clock in","Clock out","Working minutes","Actions"],rows)));
 }
- window.NordekUatContext=()=>({inventoryTab,simpleMode,simpleTool,legacyField:simpleLegacy,fieldPhase:state?.visits.find(v=>v.id===flowVisit)?api.phase(state,state.visits.find(v=>v.id===flowVisit)):null});
+ window.NordekUatContext=()=>({inventoryTab,simpleMode:flowVisit&&flowVisit!=="list"?"job":"day",simpleTool:wsDraft[flowVisit]?.finishing?"finish":wsDraft[flowVisit]?.extraOpen?"extra":"",legacyField:flowMode==="classic",fieldPhase:state?.visits.find(v=>v.id===flowVisit)?api.phase(state,state.visits.find(v=>v.id===flowVisit)):null});
  function render(){
   customers();quotes();jobs();inventory();catalogue();invoices();executive();employees();assets();demoPanel();photos();registers();fieldFlow();shiftSummaries();
   const counts={customers:state.customers.length,quotes:state.quotes.length,jobs:state.jobs.filter(j=>j.status!=="Completed").length,invoices:state.invoices.length};

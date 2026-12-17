@@ -1,5 +1,5 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/field-flow.js");
+const fs=require("node:fs"),path=require("node:path"),ops=require("../assets/field-flow.js"),wsLogic=require("../assets/workspace.js");
 function test(){
  let count=0;function eq(a,b){if(a!==b)throw Error("Expected "+b+", got "+a);count++;}
  class Node {
@@ -28,7 +28,7 @@ function test(){
  const legacy=require("../assets/core.js"),old=JSON.stringify(legacy.initial()),stored={"nordek.demo.v1":old};let fail=false;
  const localStorage={getItem:k=>stored[k]??null,setItem:(k,v)=>{if(fail)throw Error("quota");stored[k]=v;}};
  const app=fs.readFileSync(path.join(__dirname,"..","assets/app.js"),"utf8");
- new Function("NordekField","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
+ new Function("NordekField","NordekWorkspace","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,wsLogic,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
  const state=()=>JSON.parse(stored["nordek.demo.v3"]),all=(n,p)=>[...(p(n)?[n]:[]),...n.children.filter(x=>x instanceof Node).flatMap(x=>all(x,p))],txt=n=>n.textContent+n.children.filter(x=>x instanceof Node).map(txt).join("");
  const click=(root,label)=>{const b=all(get(root),x=>x.tag==="button"&&txt(x)===label)[0];if(!b)throw Error("Missing button "+label+" in "+root);b.click();};
  const firstForm=root=>all(get(root),n=>n.tag==="form")[0];
@@ -121,6 +121,7 @@ function test(){
  const payload=JSON.parse(all(get("ops-hub6"),n=>n.className==="myob-handoff-text")[0].value);eq(payload.transmitted,false);eq(payload.totalCents,13200);eq(payload.evidence.length,2);
  click("ops-hub6","Close");click("ops-hub6","View MYOB handoff");eq(state().invoices.length,1);click("ops-hub6","Close");
  // Complete a new guided visit from clock-in to shift close, using the real UI handlers.
+ click("ops-flow","Use classic step-by-step view");
  const selectTech=all(get("ops-flow"),n=>n["aria-label"]==="Guided FIELD technician")[0];selectTech.value=state().employees.at(-1).id;selectTech.events.change();
  click("ops-flow","Clock in");eq(state().shifts.length,1);
  const flowForm=key=>all(get("ops-flow"),n=>n.tag==="form"&&all(n,x=>x.name===key).length)[0];
@@ -157,7 +158,7 @@ function test(){
  eq(projectSelect.children.length,1);eq(projectSelect.value,"");eq(projectSelect.disabled,true);
  eq(state().projects.some(p=>p.customerId!==training.customerId),true);
  f.submit();eq(state().quotes.at(-1).total,15950);eq(txt(get("ops-flow")).includes("Next step: Present quotation"),true);
- new Function("NordekField","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);
+ new Function("NordekField","NordekWorkspace","document","window","localStorage","Node","Option","URL","location","FileReader",app)(ops,wsLogic,document,window,localStorage,Node,Option,typeof URL==="undefined"?URLMock:URL,location,FileReaderMock);click("ops-flow","Use classic step-by-step view");
  eq(txt(get("ops-flow")).includes("Next step: Present quotation"),true);
  // Office quotes also filter projects and clear mismatches after a customer change.
  click("ops-hub1","New quotation");f=firstForm("ops-hub1");

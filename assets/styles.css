@@ -196,3 +196,38 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 #uat-float{position:fixed;right:16px;bottom:100px;z-index:50;background:#00B4F5;color:#0B1624;box-shadow:0 4px 18px #0006;border:1px solid #38BDF8}#uat-dialog{width:min(560px,calc(100% - 32px));max-height:85vh;overflow:auto;background:var(--color-panel);color:var(--color-text);border:1px solid var(--color-border);border-radius:12px;padding:24px}#uat-dialog::backdrop{background:#0009}#uat-dialog label{display:grid;gap:6px;margin:14px 0}#uat-dialog input,#uat-dialog textarea{width:100%;padding:10px}#uat-dialog textarea{resize:vertical}#uat-dialog h2{margin-top:0}
 
 #uat-float{bottom: max(110px, calc(env(safe-area-inset-bottom) + 110px));}#uat-count{background:#0B1624;color:#E5EDF5;border-radius:12px;padding:0 7px;font-size:.85em}#uat-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:100;background:#152638;color:#E5EDF5;border:1px solid #38BDF8;border-radius:8px;padding:12px;max-width:90vw;text-align:center}#uat-history{margin-top:18px}#uat-reports{max-height:220px;overflow:auto}.uat-report{padding:10px 0;border-bottom:1px solid #36516B}.uat-report p{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* NORDEK FIELD v1.0 workspace: large touch targets, one next action, persistent tool bar. */
+.ws-big{min-height:68px;font-size:1.2rem;width:100%;margin:var(--space-3) 0;padding:var(--space-3) var(--space-4)}
+.ws-big.button-primary{background:var(--color-brand);color:#06101b;font-weight:700}
+.ws-big.ws-wait{opacity:.75}
+.ws-card{margin:var(--space-3) 0}
+.ws-next{font-size:1.6rem;margin:var(--space-3) 0 var(--space-1)}
+.ws-hint{font-size:1.05rem;margin-top:0}
+.ws-head{display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap}
+.ws-head h2,.ws-head p{margin:0}
+.ws-status{margin-left:auto;padding:var(--space-2) var(--space-4);border:1px solid var(--color-brand);border-radius:var(--radius);color:var(--color-highlight)}
+.ws-shift{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap}
+.ws-check{display:flex;align-items:center;justify-content:flex-start;gap:var(--space-3);width:100%;min-height:64px;margin:var(--space-2) 0;text-align:left;font-size:1.05rem}
+.ws-check.on{border-color:var(--color-success);background:#0e3a29}
+.ws-tick{font-size:1.6rem;min-width:36px;text-align:center}
+.ws-task{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);padding:var(--space-3);margin:var(--space-2) 0;border:1px solid var(--color-border);border-radius:var(--radius);background:var(--color-control)}
+.ws-task.on{border-color:var(--color-brand)}
+.ws-task-name{display:flex;flex-direction:column;gap:var(--space-1)}
+.ws-step{display:flex;align-items:center;gap:var(--space-3)}
+.ws-step output{min-width:48px;text-align:center;font-size:1.4rem;font-weight:700}
+.ws-step button{min-width:64px;min-height:64px;font-size:1.4rem}
+.ws-total{font-size:1.25rem;color:var(--color-text);font-weight:600}
+.ws-clock{font-size:3rem;margin:var(--space-2) 0;color:var(--color-highlight);font-weight:700}
+.ws-small{font-size:.95rem}
+.ws-field{display:flex;flex-direction:column;gap:var(--space-1);margin:var(--space-2) 0}
+.ws-field input,.ws-card select,.ws-small select{min-height:var(--control-height);font-size:1.05rem}
+.ws-chips{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-2) 0}
+.ws-thumbs{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.ws-thumb{margin:0;max-width:140px;font-size:.8rem}
+.ws-thumb img{width:100%;height:auto;border-radius:var(--radius)}
+.ws-link{margin:var(--space-4) 0;opacity:.8}
+.ws-bar{position:sticky;bottom:0;z-index:5;display:flex;gap:var(--space-2);padding:var(--space-3);margin-top:var(--space-4);background:var(--color-panel);border:1px solid var(--color-border);border-radius:var(--radius)}
+.ws-bar-btn{flex:1;min-height:68px;font-size:1.05rem;flex-direction:column}
+@media (max-width:700px){.ws-clock{font-size:2.2rem}.ws-bar-btn{font-size:.9rem}}
+.ws-stepbtn{min-width:64px;min-height:64px;font-size:1.6rem;font-weight:700;border:1px solid var(--color-border);border-radius:var(--radius);background:var(--color-control);color:var(--color-text)}

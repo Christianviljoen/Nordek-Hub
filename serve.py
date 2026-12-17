@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 HOST = "127.0.0.1"
 STATIC = {"/", "/index.html", "/assets/index.html", "/assets/manifest.json",
           "/assets/styles.css", "/assets/core.js", "/assets/app.js",
-          "/assets/navigation.js", "/assets/simulation.js", "/assets/operations.js", "/assets/catalogue.js", "/assets/guided.js", "/assets/field-flow.js"}
+          "/assets/navigation.js", "/assets/simulation.js", "/assets/operations.js", "/assets/catalogue.js", "/assets/guided.js", "/assets/field-flow.js", "/assets/workspace.js", "/assets/uat-feedback.js"}
 SVG_PATH = re.compile(r"assets/(?:branding|icons/(?:portals|hub|field|executive|control-studio|actions|plc-symbols))/[a-z0-9-]+\.svg")
 
 def allowed_paths(root):
