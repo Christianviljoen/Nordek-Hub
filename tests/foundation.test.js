@@ -1,0 +1,24 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const root=path.resolve(__dirname,".."),read=p=>fs.readFileSync(path.join(root,p),"utf8");
+const html=read("index.html"),manifest=JSON.parse(read("assets/manifest.json"));
+const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+const sections=[...html.matchAll(/<section id="([^"]+)"/g)].map(m=>m[1]);
+assert.equal(sections.length,53);
+assert.equal(new Set(ids).size,ids.length);
+for(const m of html.matchAll(/href="#([^"]+)"/g))assert.ok(ids.includes(m[1]),m[1]);
+for(const m of html.matchAll(/(?:src|href)="(assets\/[^"]+)"/g))assert.ok(fs.existsSync(path.join(root,m[1])),m[1]);
+for(const [route,asset] of Object.entries(manifest.routes)){assert.ok(sections.includes(route.slice(1)),route);assert.ok(fs.existsSync(path.join(root,asset)),asset);}
+for(const group of Object.values(manifest.icons))for(const {path:p} of Object.values(group))assert.ok(fs.existsSync(path.join(root,p)),p);
+for(const {path:p} of Object.values(manifest.logos))assert.ok(fs.existsSync(path.join(root,p)),p);
+assert.equal(Object.values(manifest.icons).reduce((n,g)=>n+Object.keys(g).length,0),101);
+assert.equal(Object.keys(manifest.logos).length,5);
+assert.equal((html.match(/class="menu-icon"/g)||[]).length,52);
+assert.ok(!html.includes('class="ico"'));
+assert.ok(!/\bon(?:click|input)=/.test(html));
+assert.ok(read("assets/app.js").includes('key="nordek.demo.v3"'));
+assert.ok(read("assets/app.js").includes('priorKey="nordek.demo.v2"'));
+assert.ok(html.includes('src="assets/catalogue.js"'));assert.ok(html.includes('src="assets/guided.js"'));assert.ok(html.includes('src="assets/field-flow.js"'));
+assert.ok(read("assets/app.js").includes('oldKey="nordek.demo.v1"'));
+assert.ok(html.includes('src="assets/operations.js"'));
+console.log("Foundation checks passed: 53 routes, 52 tiles, 101 icons, 5 brand assets; links and three storage keys checked.");
